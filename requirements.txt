@@ -1,0 +1,9 @@
+openai>=1.30.0
+customtkinter>=5.2.0
+pynput>=1.7.6
+sounddevice>=0.4.6
+numpy>=1.26.0
+pyperclip>=1.8.2
+python-dotenv>=1.0.0
+faster-whisper>=1.0.0
+mlx-whisper>=0.4.0; sys_platform == "darwin" and platform_machine == "arm64"
