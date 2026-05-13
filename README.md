@@ -22,6 +22,16 @@ Global hotkey dictation app for Windows and macOS. Hold **Ctrl+Alt**, speak, rel
 ./dev.sh setup
 ```
 
+For development work (running tests, building executables), install the dev dependencies on top:
+
+```powershell
+.\dev.ps1 setup-dev
+```
+
+```bash
+./dev.sh setup-dev
+```
+
 Copy `.env.example` to `.env` and fill in your Azure credentials:
 
 ```bash
@@ -34,7 +44,7 @@ cp .env.example .env
 | `AZURE_OPENAI_API_KEY` | Your Azure OpenAI API key |
 | `CLEANUP_DEPLOYMENT` | GPT-4o-mini deployment name (default: `gpt-4o-mini`) |
 | `API_VERSION` | Azure OpenAI API version (default: `2024-06-01`) |
-| `WHISPER_MODEL` | faster-whisper model name (default: `distil-large-v3`) |
+| `WHISPER_MODEL` | Whisper model. Platform-specific defaults: `distil-medium.en` on CPU (English only); `mlx-community/whisper-large-v3-turbo` on Apple Silicon (multilingual). |
 
 ## Run
 
@@ -62,6 +72,18 @@ Or use the dev helpers:
 4. Paste anywhere with **Ctrl+V**.
 5. All dictations are saved in `dictations.db` and visible in the app, with per-entry timing stats and a Delete button.
 
+## Tests
+
+The `db.py` storage layer is covered by pytest. The transcription, cleanup, recording, and UI layers are intentionally not tested — they are non-deterministic (ML output, Azure responses) or surface failures immediately on manual run.
+
+```powershell
+.\dev.ps1 test
+```
+
+```bash
+./dev.sh test
+```
+
 ## Build a standalone executable
 
 ```powershell
@@ -77,8 +99,8 @@ Or use the dev helpers:
 ## Notes
 
 - Transcription runs entirely offline — audio never leaves your machine.
-- On Apple Silicon, `mlx-whisper` is used automatically for faster inference.
-- On other platforms, `faster-whisper` runs on CPU with int8 quantization.
+- On Apple Silicon, `mlx-whisper` runs the full multilingual `large-v3-turbo` model on the GPU.
+- On other platforms, `faster-whisper` runs `distil-medium.en` on CPU with int8 quantization. The CPU build is English only — Whisper is forced to `language="en"` because language detection costs more than it saves on CPU.
 - Audio is recorded at 16 kHz mono, optimised for Whisper.
 - Temp WAV files are deleted immediately after transcription.
 - `dictations.db` is created in the working directory on first run.
