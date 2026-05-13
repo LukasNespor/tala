@@ -2,6 +2,7 @@
 .env
 __pycache__/
 *.py[cod]
+settings.json
 
 # PyInstaller output
 build/

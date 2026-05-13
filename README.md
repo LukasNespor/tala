@@ -2,6 +2,8 @@
 
 Global hotkey dictation app for Windows and macOS. Hold **Ctrl+Alt**, speak, release. Audio is transcribed locally with [faster-whisper](https://github.com/SYSTRAN/faster-whisper) (or MLX Whisper on Apple Silicon), cleaned up by Azure OpenAI GPT-4o-mini, copied to clipboard, and saved locally.
 
+> **Note:** The macOS / Apple Silicon (MLX) path has not been tested yet. Code is in place but unverified on real hardware — expect to debug.
+
 ## Requirements
 
 - Python 3.10+
