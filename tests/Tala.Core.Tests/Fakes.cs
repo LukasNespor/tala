@@ -63,7 +63,8 @@ internal sealed class FakeCorrector(Func<string, string> transform) : ITextCorre
 internal sealed class FakeInjector : ITextInjector
 {
     public List<string> Injected { get; } = [];
-    public Task InjectAsync(string text, CancellationToken ct) { Injected.Add(text); return Task.CompletedTask; }
+    public InjectionResult Result { get; set; } = InjectionResult.Pasted;
+    public Task<InjectionResult> InjectAsync(string text, CancellationToken ct) { Injected.Add(text); return Task.FromResult(Result); }
 }
 
 internal sealed class InMemoryStats : IStatsRepository

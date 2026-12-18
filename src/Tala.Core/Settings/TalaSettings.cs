@@ -192,8 +192,21 @@ public static class SettingsStore
         return JsonSerializer.Deserialize<TalaSettings>(json, Options) ?? new TalaSettings();
     }
 
-    /// <summary>Prefix of encrypted values in settings.json.</summary>
-    public const string ProtectedPrefix = "dpapi:";
+    /// <summary>Encrypts a value for settings.json, with the protector's scheme as the prefix.</summary>
+    public static string ProtectValue(string plainText, ISecretProtector protector) =>
+        PrefixOf(protector) + protector.Protect(plainText);
+
+    private static string PrefixOf(ISecretProtector protector) => protector.Scheme + ":";
+
+    /// <summary>
+    /// Scheme of a value encrypted by another protector ("dpapi:..." read on a platform without DPAPI), otherwise null.
+    /// Plain Azure keys contain no colon, so a lowercase "word:" prefix is never a plain key.
+    /// </summary>
+    private static string? ForeignScheme(string value)
+    {
+        var colon = value.IndexOf(':');
+        return colon > 0 && value[..colon].All(char.IsAsciiLetterLower) ? value[..colon] : null;
+    }
 
     /// <summary>
     /// Decrypts the keys in loaded settings. Keys stored as plain text (pasted into the file by hand)
@@ -201,6 +214,7 @@ public static class SettingsStore
     /// </summary>
     public static void UnprotectSecrets(TalaSettings settings, ISecretProtector protector, string? path = null)
     {
+        var prefix = PrefixOf(protector);
         var plainFound = false;
         settings.AzureSpeech.Key = Resolve(settings.AzureSpeech.Key, ref plainFound);
         settings.AzureOpenAi.ApiKey = Resolve(settings.AzureOpenAi.ApiKey, ref plainFound);
@@ -215,8 +229,11 @@ public static class SettingsStore
 
         string Resolve(string value, ref bool plain)
         {
-            if (value.StartsWith(ProtectedPrefix, StringComparison.Ordinal))
-                return protector.Unprotect(value[ProtectedPrefix.Length..]);
+            if (value.StartsWith(prefix, StringComparison.Ordinal))
+                return protector.Unprotect(value[prefix.Length..]);
+            if (ForeignScheme(value) is { } scheme)
+                throw new InvalidOperationException(
+                    $"The key in the settings is encrypted with \"{scheme}\", which is not available here. Enter the key again in Settings.");
             if (value.Length > 0)
                 plain = true;
             return value;
@@ -227,9 +244,9 @@ public static class SettingsStore
     {
         if (root[section] is JsonObject node
             && node[property]?.GetValue<string>() is { Length: > 0 } value
-            && !value.StartsWith(ProtectedPrefix, StringComparison.Ordinal))
+            && !value.StartsWith(PrefixOf(protector), StringComparison.Ordinal))
         {
-            node[property] = ProtectedPrefix + protector.Protect(value);
+            node[property] = ProtectValue(value, protector);
         }
     }
 

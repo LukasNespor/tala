@@ -89,6 +89,7 @@ public class SettingsStoreTests : IDisposable
 
     private sealed class ReverseProtector : ISecretProtector
     {
+        public string Scheme => "dpapi";
         public string Protect(string plainText) => new(plainText.Reverse().ToArray());
         public string Unprotect(string protectedText) => new(protectedText.Reverse().ToArray());
     }
@@ -114,5 +115,18 @@ public class SettingsStoreTests : IDisposable
         SettingsStore.UnprotectSecrets(again, new ReverseProtector(), _path);
         Assert.Equal("abc", again.AzureSpeech.Key);
         Assert.Equal(json, File.ReadAllText(_path));
+    }
+
+    [Fact]
+    public void Key_encrypted_with_another_scheme_is_rejected_and_file_is_kept()
+    {
+        var original = """{ "AzureSpeech": { "Key": "libsecret:tala-key" }, "AzureOpenAi": { "ApiKey": "libsecret:tala-key" } }""";
+        File.WriteAllText(_path, original);
+
+        var settings = SettingsStore.Load(_path);
+        var ex = Assert.Throws<InvalidOperationException>(() => SettingsStore.UnprotectSecrets(settings, new ReverseProtector(), _path));
+
+        Assert.Contains("libsecret", ex.Message);
+        Assert.Equal(original, File.ReadAllText(_path));
     }
 }

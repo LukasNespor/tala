@@ -66,10 +66,34 @@ public interface ITextCorrector
 /// <summary>Correction result. Tokens are null when the provider does not report them.</summary>
 public sealed record Correction(string Text, int? InputTokens = null, int? OutputTokens = null);
 
+/// <summary>How far the injector got with the text.</summary>
+public enum InjectionResult
+{
+    /// <summary>The text was pasted into the active window.</summary>
+    Pasted,
+
+    /// <summary>
+    /// The text is only in the clipboard; the user pastes it. For platforms that do not allow synthetic input
+    /// into other applications (e.g. Wayland without extra permissions).
+    /// </summary>
+    CopiedToClipboard,
+}
+
 public interface ITextInjector
 {
-    /// <summary>Pastes text into the currently active window.</summary>
-    Task InjectAsync(string text, CancellationToken ct);
+    /// <summary>Puts the text into the currently active window, or at least into the clipboard. Throws when neither worked.</summary>
+    Task<InjectionResult> InjectAsync(string text, CancellationToken ct);
+}
+
+/// <summary>
+/// Global push-to-talk source. The platform implementation (Windows low-level hook, evdev, portal, CGEventTap)
+/// maps its key events to <see cref="Input.Key"/> and feeds <see cref="Input.HotkeyChord"/>.
+/// Events may be raised on any thread; handlers must return quickly.
+/// </summary>
+public interface IHotkeySource : IDisposable
+{
+    event EventHandler? Pressed;
+    event EventHandler? Released;
 }
 
 public interface IStatsRepository
@@ -85,6 +109,12 @@ public interface IStatsRepository
 /// <summary>Encryption of secret values in the settings. The implementation (DPAPI) is in the Windows project.</summary>
 public interface ISecretProtector
 {
+    /// <summary>
+    /// Identifier of the encryption, stored in settings.json as the "scheme:" prefix of encrypted values (e.g. "dpapi").
+    /// A value with another scheme cannot be decrypted by this protector.
+    /// </summary>
+    string Scheme { get; }
+
     string Protect(string plainText);
     string Unprotect(string protectedText);
 }

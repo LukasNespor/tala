@@ -73,7 +73,7 @@ public sealed record EditableSettings(
 
             if (!string.IsNullOrWhiteSpace(ApiKey))
             {
-                var encrypted = SettingsStore.ProtectedPrefix + protector.Protect(ApiKey.Trim());
+                var encrypted = SettingsStore.ProtectValue(ApiKey.Trim(), protector);
                 openAi[nameof(AzureOpenAiSettings.ApiKey)] = encrypted;
                 speech[nameof(AzureSpeechSettings.Key)] = encrypted;
             }

@@ -22,7 +22,7 @@ public partial class App : Application
     private NAudioCapture? _audio;
     private AzureOpenAiClient? _openAi;
     private DictationPipeline? _pipeline;
-    private LowLevelKeyboardHook? _hook;
+    private IHotkeySource? _hook;
     private OverlayWindow? _overlay;
     private TaskbarIcon? _tray;
     private SqliteStatsRepository? _stats;
