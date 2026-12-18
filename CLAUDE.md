@@ -1,4 +1,4 @@
-# Tala (Windows): context for Claude Code
+# Tala: context for Claude Code
 
 Push-to-talk dictation for Windows: hold keys → record → transcribe with Azure → optional LLM correction → paste the text into the active window. A rewrite of the original Python version of Tala (faster-whisper + Azure OpenAI) in .NET, Windows only. The Python version is in the history of this repository (last commit before the rewrite: `9662928`) and serves only as a reference.
 
