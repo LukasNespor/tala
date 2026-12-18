@@ -45,14 +45,20 @@ public partial class OverlayWindow : Window
     private const double BarMinHeight = 3;
     private const double BarMaxHeight = 18;
 
+    // Time constant of the bar smoothing. Based on elapsed time, so the motion is the same at 60 Hz and 100+ Hz.
+    private static readonly TimeSpan LevelSmoothing = TimeSpan.FromMilliseconds(40);
+
     /// <summary>Texts the overlay shows. The window width is computed from the longest; longer errors are trimmed.</summary>
-    private static readonly string[] KnownLabels = ["Transcribing…", "Correcting…", "Nothing recognized", "Pasted without correction", "Copied to the clipboard", "Error"];
+    private static readonly string[] KnownLabels = ["Transcribing", "Correcting", "Nothing recognized", "Pasted without correction", "Copied to the clipboard", "Error"];
 
     private readonly double _maxPillWidth;
 
     private readonly DispatcherTimer _revertTimer;
     private readonly DispatcherTimer _elapsedTimer;
-    private readonly double[] _levels = new double[BarCount];
+    // Levels 0..1: targets come with each audio buffer (about 20 per second), shown ones follow them every frame.
+    private readonly double[] _targetLevels = new double[BarCount];
+    private readonly double[] _shownLevels = new double[BarCount];
+    private TimeSpan? _lastFrame;
     private DateTime _recordingStarted;
     private readonly Action<int?, int?> _savePosition;
     private IntPtr _hwnd;
@@ -125,6 +131,13 @@ public partial class OverlayWindow : Window
 
         SetState(DictationState.Idle, null);
         Reposition();
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        // CompositionTarget.Rendering is static; an attached handler would keep the window alive.
+        StopLevelAnimation();
+        base.OnClosed(e);
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -200,6 +213,7 @@ public partial class OverlayWindow : Window
     public void SetState(DictationState state, string? detail)
     {
         _revertTimer.Stop();
+        StopLevelAnimation();
         _elapsedTimer.Stop();
         Dot.BeginAnimation(OpacityProperty, null);
         SpinnerRotation.BeginAnimation(RotateTransform.AngleProperty, null);
@@ -223,8 +237,10 @@ public partial class OverlayWindow : Window
                 ShowDot(Red);
                 Halo.Visibility = Visibility.Visible;
                 Pulse(0.6);
-                Array.Clear(_levels);
+                Array.Clear(_targetLevels);
+                Array.Clear(_shownLevels);
                 ShowLevels();
+                StartLevelAnimation();
                 _recordingStarted = DateTime.UtcNow;
                 ShowElapsed();
                 _elapsedTimer.Start();
@@ -234,12 +250,12 @@ public partial class OverlayWindow : Window
 
             case DictationState.Transcribing:
                 Spin();
-                ShowLabel(detail ?? "Transcribing…");
+                ShowLabel(detail ?? "Transcribing");
                 break;
 
             case DictationState.Correcting:
                 Spin();
-                ShowLabel(detail ?? "Correcting…");
+                ShowLabel(detail ?? "Correcting");
                 break;
 
             case DictationState.Done:
@@ -338,15 +354,39 @@ public partial class OverlayWindow : Window
     public void SetLevel(float peak)
     {
         if (Level.Visibility != Visibility.Visible) return;
-        Array.Copy(_levels, 1, _levels, 0, BarCount - 1);
-        _levels[^1] = Math.Clamp(Math.Sqrt(peak) * 1.4, 0, 1);
+        // The bars scroll left by one with each buffer; the frame loop moves the shown heights towards these targets.
+        Array.Copy(_targetLevels, 1, _targetLevels, 0, BarCount - 1);
+        _targetLevels[^1] = Math.Clamp(Math.Sqrt(peak) * 1.4, 0, 1);
+    }
+
+    /// <summary>Runs only while recording: CompositionTarget.Rendering fires every frame and would keep rendering otherwise.</summary>
+    private void StartLevelAnimation()
+    {
+        _lastFrame = null;
+        CompositionTarget.Rendering += OnRenderingFrame;
+    }
+
+    private void StopLevelAnimation() => CompositionTarget.Rendering -= OnRenderingFrame;
+
+    private void OnRenderingFrame(object? sender, EventArgs e)
+    {
+        var now = ((RenderingEventArgs)e).RenderingTime;
+        var dt = _lastFrame is { } last ? now - last : TimeSpan.Zero;
+        _lastFrame = now;
+        // Rendering can fire more than once per frame with the same time; nothing to move then.
+        if (dt <= TimeSpan.Zero)
+            return;
+
+        var follow = 1 - Math.Exp(-dt.TotalMilliseconds / LevelSmoothing.TotalMilliseconds);
+        for (var i = 0; i < BarCount; i++)
+            _shownLevels[i] += (_targetLevels[i] - _shownLevels[i]) * follow;
         ShowLevels();
     }
 
     private void ShowLevels()
     {
         for (var i = 0; i < BarCount; i++)
-            ((Rectangle)Bars.Children[i]).Height = BarMinHeight + (BarMaxHeight - BarMinHeight) * _levels[i];
+            ((Rectangle)Bars.Children[i]).Height = BarMinHeight + (BarMaxHeight - BarMinHeight) * _shownLevels[i];
     }
 
     private void ShowLabel(string? text)
