@@ -2,7 +2,7 @@
 
 Push-to-talk dictation for Windows: hold keys → record → transcribe with Azure Speech → optional LLM correction → paste into the active window. A .NET rewrite of an earlier Python version (history before commit `9662928`, reference only).
 
-Architecture, settings and known limitations are in `README.md`. This file records the decisions that are easy to break and the verified state.
+Usage, settings, Azure setup and architecture are in `docs/` (`usage.md`, `configuration.md`, `azure.md`, `development.md`); `README.md` is the short entry point. This file records the decisions that are easy to break and the verified state.
 
 ## Decisions (do not change without a reason)
 
@@ -43,6 +43,7 @@ Architecture, settings and known limitations are in `README.md`. This file recor
 - `dotnet build Tala.slnx`: 0 warnings, 0 errors; `dotnet test`: 54/54 (2026-12-18).
 - Verified manually on Windows (2026-12-18): the full path Speech `cs-CZ` → `gpt-6-luna` → paste in Teams, Outlook, VS Code and a terminal; transcription ~0.3 s after release, correction 1.2 to 1.5 s, which is most of the latency. Install and update with `scripts/Install-Tala.ps1`.
 - UI redesign: rendered on a Windows CI runner in both themes and checked visually. Not verified on a real desktop: live theme switch, hover and focus states, DPI scaling, overlay drag with the shadow margin, overlay over fullscreen apps.
+- `scripts/New-TalaFoundry.ps1` was run only against a fake `az` (PowerShell 7.5, 2026-12-18), not against Azure; Windows PowerShell 5.1 not tested.
 - Correction output is not deterministic; whether Luna accepts `temperature` or `seed` is not tested.
 
 ## Rejected
