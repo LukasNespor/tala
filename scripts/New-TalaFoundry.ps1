@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Creates the Azure resources Tala needs and writes their values into Tala's settings.
+Creates the Azure resources Tala needs and prints the values to enter in Tala's Settings.
 
 .DESCRIPTION
 With the Azure CLI (az), signed in with `az login`:
@@ -12,15 +12,14 @@ With the Azure CLI (az), signed in with `az login`:
 
 Existing resources with the same names are reused, so the script can be run again.
 
-Afterwards it writes the endpoint, key and region into %AppData%\Tala\settings.json (skip with -NoSettings).
-The key is written as plain text; Tala encrypts it with DPAPI the next time it starts, so restart Tala right away.
+At the end it prints the endpoint, key and region. Enter them in Tala's Settings; the script does not touch
+any local configuration.
 
 Costs: the Foundry resource itself is free, you pay per use (audio minutes for Speech, tokens for the model).
 
 .EXAMPLE
 .\scripts\New-TalaFoundry.ps1
 .\scripts\New-TalaFoundry.ps1 -Name my-tala -Location westeurope -DeploymentType DataZoneStandard
-.\scripts\New-TalaFoundry.ps1 -NoSettings
 #>
 param(
     [string]$Subscription,
@@ -35,8 +34,7 @@ param(
     [ValidateSet("GlobalStandard", "DataZoneStandard", "Standard")]
     [string]$DeploymentType = "GlobalStandard",
     # In thousands of tokens per minute. Dictation needs very little.
-    [int]$Capacity = 50,
-    [switch]$NoSettings
+    [int]$Capacity = 50
 )
 
 $ErrorActionPreference = "Stop"
@@ -113,41 +111,14 @@ if (Test-AzResource cognitiveservices account deployment show --name $Name --res
 }
 
 $key = (Invoke-Az cognitiveservices account keys list --name $Name --resource-group $ResourceGroup).key1
-$endpoint = "https://$Name.openai.azure.com"
 
 Write-Host ""
-Write-Host "Endpoint:   $endpoint"
-Write-Host "Region:     $Location"
-Write-Host "Deployment: $DeploymentName"
-
-if ($NoSettings) {
-    Write-Host "Key:        get it with 'az cognitiveservices account keys list -n $Name -g $ResourceGroup' and enter it in Tala's Settings."
-    return
+Write-Host "Enter these values in Tala, Settings, Azure connection:"
+Write-Host "  Endpoint:      https://$Name.openai.azure.com"
+Write-Host "  API key:       $key"
+Write-Host "  Speech region: $Location"
+if ($DeploymentName -ne "gpt-6-luna") {
+    Write-Host "Set Correction.Deployment to `"$DeploymentName`" in settings.json, the app uses gpt-6-luna by default."
 }
-
-# Patch only these values, the rest of the file stays (it holds only values that differ from the defaults).
-$settingsPath = Join-Path $env:APPDATA "Tala\settings.json"
-New-Item -ItemType Directory -Force -Path (Split-Path $settingsPath) | Out-Null
-$settings = if (Test-Path $settingsPath) {
-    try { Get-Content $settingsPath -Raw | ConvertFrom-Json }
-    catch { throw "$settingsPath could not be read ($($_.Exception.Message)). Enter the values in Tala's Settings, or rerun with -NoSettings." }
-} else { $null }
-if ($null -eq $settings) { $settings = [pscustomobject]@{} }
-
-function Set-Value($object, [string]$section, [string]$property, $value) {
-    if (-not $object.PSObject.Properties[$section]) {
-        $object | Add-Member -NotePropertyName $section -NotePropertyValue ([pscustomobject]@{})
-    }
-    $object.$section | Add-Member -NotePropertyName $property -NotePropertyValue $value -Force
-}
-
-Set-Value $settings "AzureOpenAi" "Endpoint" $endpoint
-Set-Value $settings "AzureOpenAi" "ApiKey" $key
-Set-Value $settings "AzureSpeech" "Key" $key
-Set-Value $settings "AzureSpeech" "Region" $Location
-if ($DeploymentName -ne "gpt-6-luna") { Set-Value $settings "Correction" "Deployment" $DeploymentName }
-
-$settings | ConvertTo-Json -Depth 10 | Set-Content -Path $settingsPath -Encoding UTF8
-Write-Host ""
-Write-Host "Written to $settingsPath."
-Write-Host "Restart Tala now (tray icon, Exit, then start it): it reads the settings at startup and encrypts the key."
+Write-Host "The key is shown only here; Tala stores it encrypted. Get it again with:"
+Write-Host "  az cognitiveservices account keys list --name $Name --resource-group $ResourceGroup"

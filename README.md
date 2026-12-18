@@ -14,7 +14,7 @@ az login
 .\scripts\New-TalaFoundry.ps1
 ```
 
-Creates the Foundry resource with the model deployment and writes the endpoint, key and region into Tala's settings. Details and the manual steps are in [Azure setup](docs/azure.md).
+Creates the Foundry resource with the model deployment and prints the endpoint, key and region. Details and the manual steps are in [Azure setup](docs/azure.md).
 
 ## Install
 
@@ -24,7 +24,7 @@ Creates the Foundry resource with the model deployment and writes the endpoint, 
 
 Builds Tala, installs it into `%LocalAppData%\Programs\Tala`, adds a Start menu shortcut and start at sign-in, and starts it. Run the same command to update, or with `-Uninstall` to remove it. No administrator rights are needed.
 
-Without the Azure script, the Settings page opens on the first start: enter the endpoint, API key and region, then press **Save and restart**. The key is stored encrypted.
+On the first start the Settings page opens: enter the endpoint, API key and region, then press **Save and restart**. The key is stored encrypted.
 
 ## Use
 

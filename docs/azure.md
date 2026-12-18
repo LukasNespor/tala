@@ -20,7 +20,7 @@ Requires the [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli
 .\scripts\New-TalaFoundry.ps1
 ```
 
-It creates the resource group `rg-tala`, a Foundry resource `tala-<random>` in Sweden Central and a `gpt-6-luna` deployment (the newest model version offered there), then writes the endpoint, key and region into `%AppData%\Tala\settings.json`. Restart Tala afterwards: it reads the settings at startup and encrypts the key, which the script writes as plain text.
+It creates the resource group `rg-tala`, a Foundry resource `tala-<random>` in Sweden Central and a `gpt-6-luna` deployment (the newest model version offered there), then prints the endpoint, key and region. Enter them in Tala's Settings and press **Save and restart**. The script changes nothing on your computer.
 
 Running it again reuses what exists. Useful parameters:
 
@@ -33,7 +33,6 @@ Running it again reuses what exists. Useful parameters:
 | `-Model`, `-DeploymentName` | `gpt-6-luna` | another chat model or deployment name |
 | `-DeploymentType` | `GlobalStandard` | `DataZoneStandard` keeps inference in the EU data zone, at a higher price |
 | `-Capacity` | `50` | rate limit in thousands of tokens per minute |
-| `-NoSettings` | | print the values instead of writing `settings.json` |
 
 If the model is not offered in the region, the script stops and lists the chat models that are.
 
@@ -48,4 +47,4 @@ If the model is not offered in the region, the script stops and lists the chat m
 
 - Azure Speech processes the audio in the resource's region. With `GlobalStandard`, the correction may run in any Azure region; `DataZoneStandard` keeps it in the data zone.
 - The resource costs nothing by itself. Speech is billed per audio hour, the model per token; Tala's Overview estimates both from the `Pricing` list in `settings.json`.
-- After rotating keys in Azure, enter the new key in Tala's Settings (or rerun the script).
+- After rotating keys in Azure, enter the new key in Tala's Settings. Rerunning the script prints the current key.
