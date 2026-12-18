@@ -2,202 +2,598 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:Tala.App"
+        xmlns:theme="clr-namespace:Tala.App.Theme"
         Title="Tala"
         Icon="pack://application:,,,/Assets/tala.ico"
-        Width="820" Height="600"
-        MinWidth="520" MinHeight="380"
+        Width="1120" Height="760"
+        MinWidth="860" MinHeight="560"
         WindowStartupLocation="CenterScreen"
-        ThemeMode="System">
+        ThemeMode="System"
+        FontFamily="{StaticResource Tala.Font}"
+        Foreground="{DynamicResource Tala.TextBrush}"
+        Background="{DynamicResource Tala.WindowBrush}">
 
     <Window.Resources>
-        <!-- Card of one dictation: header with times, text, original transcript, actions. -->
-        <DataTemplate x:Key="DictationCard" DataType="{x:Type local:DictationItem}">
-            <Border Margin="0,0,0,8" Padding="12,8" CornerRadius="6"
-                    BorderThickness="1"
-                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
-                    Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
+        <!-- One dictation: meta line with an optional badge, selectable text, original transcript, actions. -->
+        <DataTemplate x:Key="DictationContent" DataType="{x:Type local:DictationItem}">
+            <Grid Margin="20,16,12,16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0">
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                        <TextBlock Text="{Binding Header}" ToolTip="{Binding Details}" Style="{StaticResource Tala.Caption}"
+                                   Typography.NumeralAlignment="Tabular" VerticalAlignment="Center"/>
+                        <Border Margin="8,0,0,0" Visibility="{Binding BadgeVisibility}">
+                            <Border.Style>
+                                <Style TargetType="Border" BasedOn="{StaticResource Tala.Chip.Warning}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsError}" Value="True">
+                                            <Setter Property="Background" Value="{DynamicResource Tala.ErrorBgBrush}"/>
+                                            <Setter Property="TextElement.Foreground" Value="{DynamicResource Tala.ErrorBrush}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <TextBlock Text="{Binding Badge}"/>
+                        </Border>
+                    </StackPanel>
+                    <!-- TextBox so part of the text can be selected with the mouse. -->
+                    <TextBox Text="{Binding Text, Mode=OneWay}" Style="{StaticResource Tala.SelectableText}"/>
+                    <Expander Header="Original transcript" Margin="0,6,0,0" Style="{StaticResource Tala.Disclosure}"
+                              Visibility="{Binding RawVisibility}">
+                        <TextBox Text="{Binding Raw, Mode=OneWay}" Style="{StaticResource Tala.SelectableText}" FontSize="13"
+                                 Foreground="{DynamicResource Tala.TextMutedBrush}"/>
+                    </Expander>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top" Margin="12,-6,0,0">
+                    <Button Style="{StaticResource Tala.IconButton}" Click="OnCopy" Tag="{Binding}"
+                            ToolTip="Copy" AutomationProperties.Name="Copy">
+                        <theme:Icon Data="{StaticResource Icon.Copy}" Width="17" Height="17"/>
+                    </Button>
+                    <Button Style="{StaticResource Tala.IconButton}" Click="OnDelete" Tag="{Binding}"
+                            ToolTip="Deletes the dictation text. The numbers in the statistics stay."
+                            AutomationProperties.Name="Delete text">
+                        <theme:Icon Data="{StaticResource Icon.Delete}" Width="17" Height="17"/>
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </DataTemplate>
+
+        <!-- Row in the recent list: one shared card, a divider above every row but the first. -->
+        <DataTemplate x:Key="RecentRow" DataType="{x:Type local:DictationItem}">
+            <StackPanel>
+                <Border x:Name="Divider" Height="1" Background="{DynamicResource Tala.DividerBrush}"/>
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource DictationContent}"/>
+            </StackPanel>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding RelativeSource={RelativeSource PreviousData}}" Value="{x:Null}">
+                    <Setter TargetName="Divider" Property="Visibility" Value="Collapsed"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
+        <!-- Card in the history list. -->
+        <DataTemplate x:Key="HistoryCard" DataType="{x:Type local:DictationItem}">
+            <Border Style="{StaticResource Tala.Card}" Margin="0,0,0,8">
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource DictationContent}"/>
+            </Border>
+        </DataTemplate>
+
+        <!-- Pages keep a readable width and stay aligned to the navigation: a star column with a MaxWidth leaves the rest empty on the right. -->
+        <Style x:Key="PageColumn" TargetType="ColumnDefinition">
+            <Setter Property="Width" Value="*"/>
+            <Setter Property="MaxWidth" Value="1040"/>
+        </Style>
+        <Style x:Key="MetricCard" TargetType="Border" BasedOn="{StaticResource Tala.Card}">
+            <Setter Property="Padding" Value="20,18"/>
+        </Style>
+        <Style x:Key="SettingRow" TargetType="Grid">
+            <Setter Property="Margin" Value="20,16"/>
+        </Style>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="248"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- Navigation -->
+        <DockPanel Grid.Column="0" Margin="16,24,16,16" LastChildFill="False">
+            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="8,0,0,24">
+                <Border Width="32" Height="32" CornerRadius="9" Background="{DynamicResource Tala.AccentBrush}">
+                    <theme:Icon Data="{StaticResource Icon.Mic}" Foreground="{DynamicResource Tala.OnAccentBrush}"/>
+                </Border>
+                <TextBlock Text="Tala" FontFamily="{StaticResource Tala.DisplayFont}" FontSize="17" FontWeight="SemiBold"
+                           VerticalAlignment="Center" Margin="10,0,0,0"/>
+            </StackPanel>
+
+            <RadioButton x:Name="NavOverview" DockPanel.Dock="Top" Style="{StaticResource Tala.NavItem}"
+                         Tag="{StaticResource Icon.Overview}" Content="Overview" IsChecked="True" Checked="OnNavigate"/>
+            <RadioButton x:Name="NavHistory" DockPanel.Dock="Top" Style="{StaticResource Tala.NavItem}"
+                         Tag="{StaticResource Icon.History}" Content="History" Checked="OnNavigate"/>
+            <RadioButton x:Name="NavDiagnostics" DockPanel.Dock="Top" Style="{StaticResource Tala.NavItem}"
+                         Tag="{StaticResource Icon.Diagnostics}" Content="Diagnostics" Checked="OnNavigate"/>
+            <RadioButton x:Name="NavSettings" DockPanel.Dock="Top" Style="{StaticResource Tala.NavItem}"
+                         Tag="{StaticResource Icon.Settings}" Content="Settings" Checked="OnNavigate"/>
+
+            <!-- Dictation status -->
+            <Border DockPanel.Dock="Bottom" Style="{StaticResource Tala.Card}" Padding="14,12">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="{DynamicResource Tala.SuccessBrush}" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="StatusText" Text="Ready to dictate" FontSize="13" FontWeight="SemiBold" Margin="8,0,0,0"/>
+                    </StackPanel>
+                    <WrapPanel x:Name="StatusHint" Margin="0,8,0,0">
+                        <TextBlock Text="Hold" Style="{StaticResource Tala.Caption}" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                        <ItemsControl x:Name="HotkeyKeys" VerticalAlignment="Center">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal"/>
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock x:Name="Plus" Text="+" Style="{StaticResource Tala.Caption}" Margin="4,0" VerticalAlignment="Center"/>
+                                        <Border Style="{StaticResource Tala.Kbd}">
+                                            <TextBlock Text="{Binding}"/>
+                                        </Border>
+                                    </StackPanel>
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding RelativeSource={RelativeSource PreviousData}}" Value="{x:Null}">
+                                            <Setter TargetName="Plus" Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Text="and speak" Style="{StaticResource Tala.Caption}" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+        </DockPanel>
+
+        <!-- Overview -->
+        <ScrollViewer x:Name="OverviewPage" Grid.Column="1" VerticalScrollBarVisibility="Auto">
+            <Grid Margin="40,32,40,40">
+            <Grid.ColumnDefinitions><ColumnDefinition Style="{StaticResource PageColumn}"/></Grid.ColumnDefinitions>
+            <StackPanel>
+                <Grid Margin="0,0,0,28">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="Overview" Style="{StaticResource Tala.PageTitle}"/>
+                        <TextBlock Text="How much you dictated and what it cost." Style="{StaticResource Tala.PageSubtitle}"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Bottom">
+                        <Border Style="{StaticResource Tala.SegmentTrack}">
+                            <StackPanel Orientation="Horizontal">
+                                <RadioButton Style="{StaticResource Tala.Segment}" GroupName="Period" Tag="0" Content="Today" IsChecked="True" Checked="OnPeriodChanged"/>
+                                <RadioButton Style="{StaticResource Tala.Segment}" GroupName="Period" Tag="1" Content="7 days" Checked="OnPeriodChanged"/>
+                                <RadioButton Style="{StaticResource Tala.Segment}" GroupName="Period" Tag="2" Content="30 days" Checked="OnPeriodChanged"/>
+                                <RadioButton Style="{StaticResource Tala.Segment}" GroupName="Period" Tag="3" Content="All time" Checked="OnPeriodChanged"/>
+                            </StackPanel>
+                        </Border>
+                        <Button Style="{StaticResource Tala.IconButton}" Margin="8,0,0,0" Click="OnRefresh"
+                                ToolTip="Refresh" AutomationProperties.Name="Refresh">
+                            <theme:Icon Data="{StaticResource Icon.Refresh}"/>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+
+                <UniformGrid Columns="3" Margin="-8,0,-8,16">
+                    <Border Style="{StaticResource MetricCard}" Margin="8,0">
+                        <StackPanel>
+                            <TextBlock Text="Words dictated" Style="{StaticResource Tala.MetricCaption}"/>
+                            <TextBlock x:Name="WordsValue" Style="{StaticResource Tala.MetricValue}"/>
+                            <TextBlock x:Name="WordsSub" Style="{StaticResource Tala.Caption}"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource MetricCard}" Margin="8,0">
+                        <StackPanel>
+                            <TextBlock Text="Time saved" Style="{StaticResource Tala.MetricCaption}"/>
+                            <TextBlock x:Name="SavedValue" Style="{StaticResource Tala.MetricValue}" Foreground="{DynamicResource Tala.SuccessBrush}"/>
+                            <TextBlock x:Name="SavedSub" Style="{StaticResource Tala.Caption}"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource MetricCard}" Margin="8,0">
+                        <StackPanel>
+                            <TextBlock Text="Speaking pace" Style="{StaticResource Tala.MetricCaption}"/>
+                            <TextBlock Style="{StaticResource Tala.MetricValue}">
+                                <Run x:Name="PaceValue"/><Run Text=" wpm" FontSize="16" FontWeight="Medium" Foreground="{DynamicResource Tala.TextMutedBrush}"/>
+                            </TextBlock>
+                            <TextBlock x:Name="PaceSub" Style="{StaticResource Tala.Caption}"/>
+                        </StackPanel>
+                    </Border>
+                </UniformGrid>
+
+                <UniformGrid Columns="2" Margin="-8,0,-8,32">
+                    <Border Style="{StaticResource MetricCard}" Margin="8,0">
+                        <StackPanel>
+                            <TextBlock Text="Performance" Style="{StaticResource Tala.SectionTitle}" Margin="0,0,0,14"/>
+                            <Grid Margin="0,0,0,12">
+                                <TextBlock Text="Latency, median" FontSize="14" Foreground="{DynamicResource Tala.TextMutedBrush}"/>
+                                <TextBlock x:Name="P50Value" Style="{StaticResource Tala.Number}"/>
+                            </Grid>
+                            <Grid Margin="0,0,0,12">
+                                <TextBlock Text="Latency, 95th percentile" FontSize="14" Foreground="{DynamicResource Tala.TextMutedBrush}"/>
+                                <TextBlock x:Name="P95Value" Style="{StaticResource Tala.Number}"/>
+                            </Grid>
+                            <Grid>
+                                <TextBlock Text="Errors" FontSize="14" Foreground="{DynamicResource Tala.TextMutedBrush}" VerticalAlignment="Center"/>
+                                <Border x:Name="ErrorsChip" Style="{StaticResource Tala.Chip.Success}" HorizontalAlignment="Right">
+                                    <TextBlock x:Name="ErrorsValue" Typography.NumeralAlignment="Tabular"/>
+                                </Border>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource MetricCard}" Margin="8,0">
+                        <StackPanel>
+                            <TextBlock Text="Estimated cost" Style="{StaticResource Tala.SectionTitle}" Margin="0,0,0,14"/>
+                            <Grid x:Name="TranscriptionCostRow" Margin="0,0,0,12" Background="Transparent">
+                                <TextBlock Text="Transcription" FontSize="14" Foreground="{DynamicResource Tala.TextMutedBrush}"/>
+                                <TextBlock x:Name="TranscriptionCost" Style="{StaticResource Tala.Number}"/>
+                            </Grid>
+                            <Grid x:Name="CorrectionCostRow" Margin="0,0,0,12" Background="Transparent">
+                                <TextBlock Text="Correction" FontSize="14" Foreground="{DynamicResource Tala.TextMutedBrush}"/>
+                                <TextBlock x:Name="CorrectionCost" Style="{StaticResource Tala.Number}"/>
+                            </Grid>
+                            <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Tala.DividerBrush}" Padding="0,12,0,0">
+                                <Grid>
+                                    <TextBlock Text="Total" FontSize="14" FontWeight="SemiBold"/>
+                                    <TextBlock x:Name="TotalCost" Style="{StaticResource Tala.Number}"/>
+                                </Grid>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+                </UniformGrid>
+
+                <Grid Margin="0,0,0,12">
+                    <TextBlock Text="Recent dictations" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    <Button Content="Show all" Style="{StaticResource Tala.LinkButton}" HorizontalAlignment="Right" Click="OnShowHistory"/>
+                </Grid>
+                <TextBlock x:Name="RecentEmpty" Style="{StaticResource Tala.Caption}" FontSize="14" Visibility="Collapsed"/>
+                <Border x:Name="RecentCard" Style="{StaticResource Tala.Card}">
+                    <ItemsControl x:Name="RecentList" ItemTemplate="{StaticResource RecentRow}"/>
+                </Border>
+            </StackPanel>
+            </Grid>
+        </ScrollViewer>
+
+        <!-- History -->
+        <Grid x:Name="HistoryPage" Grid.Column="1" Visibility="Collapsed">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="1120"/></Grid.ColumnDefinitions>
+            <DockPanel>
+            <StackPanel DockPanel.Dock="Top" Margin="40,32,40,8">
+                <TextBlock Text="History" Style="{StaticResource Tala.PageTitle}"/>
+                <TextBlock Text="Texts are kept only while “Store dictation texts” is on in Settings." Style="{StaticResource Tala.PageSubtitle}"/>
+                <TextBlock x:Name="HistoryEmpty" Style="{StaticResource Tala.Caption}" FontSize="14" Margin="0,24,0,0" Visibility="Collapsed"/>
+            </StackPanel>
+            <ListBox x:Name="HistoryList"
+                     ItemTemplate="{StaticResource HistoryCard}"
+                     BorderThickness="0" Background="Transparent" Padding="40,0,40,32"
+                     HorizontalContentAlignment="Stretch"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     VirtualizingPanel.IsVirtualizing="True"
+                     VirtualizingPanel.IsVirtualizingWhenGrouping="True"
+                     VirtualizingPanel.ScrollUnit="Pixel">
+                <ListBox.GroupStyle>
+                    <GroupStyle>
+                        <GroupStyle.HeaderTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding Name}" Style="{StaticResource Tala.GroupLabel}"/>
+                            </DataTemplate>
+                        </GroupStyle.HeaderTemplate>
+                    </GroupStyle>
+                </ListBox.GroupStyle>
+                <ListBox.ItemContainerStyle>
+                    <!-- No selection or highlight, the card is read only. -->
+                    <Style TargetType="ListBoxItem">
+                        <Setter Property="Padding" Value="0"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ListBoxItem">
+                                    <ContentPresenter/>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </ListBox.ItemContainerStyle>
+            </ListBox>
+            </DockPanel>
+        </Grid>
+
+        <!-- Diagnostics -->
+        <Grid x:Name="DiagnosticsPage" Grid.Column="1" Visibility="Collapsed">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="1260"/></Grid.ColumnDefinitions>
+            <DockPanel>
+            <StackPanel DockPanel.Dock="Top" Margin="40,32,40,0">
+                <Grid Margin="0,0,0,24">
+                    <StackPanel>
+                        <TextBlock Text="Diagnostics" Style="{StaticResource Tala.PageTitle}"/>
+                        <TextBlock x:Name="DiagnosticsSubtitle" Style="{StaticResource Tala.PageSubtitle}"/>
+                    </StackPanel>
+                    <Button Content="Open data folder" Style="{StaticResource Tala.Button}" HorizontalAlignment="Right"
+                            VerticalAlignment="Bottom" Click="OnOpenDataFolder"/>
+                </Grid>
+                <UniformGrid Columns="4" Margin="-8,0,-8,24">
+                    <Border Style="{StaticResource MetricCard}" Margin="8,0" Padding="20,16">
+                        <StackPanel>
+                            <TextBlock Text="Transcription, median" Style="{StaticResource Tala.MetricCaption}"/>
+                            <TextBlock x:Name="SttMedian" Style="{StaticResource Tala.MetricValue}" FontSize="24"/>
+                            <TextBlock Text="after key release" Style="{StaticResource Tala.Caption}"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource MetricCard}" Margin="8,0" Padding="20,16">
+                        <StackPanel>
+                            <TextBlock Text="Correction, median" Style="{StaticResource Tala.MetricCaption}"/>
+                            <TextBlock x:Name="CorrectionMedian" Style="{StaticResource Tala.MetricValue}" FontSize="24"/>
+                            <TextBlock x:Name="CorrectionModel" Style="{StaticResource Tala.Caption}"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource MetricCard}" Margin="8,0" Padding="20,16">
+                        <StackPanel>
+                            <TextBlock Text="Total, 95th percentile" Style="{StaticResource Tala.MetricCaption}"/>
+                            <TextBlock x:Name="TotalP95" Style="{StaticResource Tala.MetricValue}" FontSize="24"/>
+                            <TextBlock Text="from release to paste" Style="{StaticResource Tala.Caption}"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource MetricCard}" Margin="8,0" Padding="20,16">
+                        <StackPanel>
+                            <TextBlock Text="Failed" Style="{StaticResource Tala.MetricCaption}"/>
+                            <TextBlock x:Name="FailedValue" Style="{StaticResource Tala.MetricValue}" FontSize="24"/>
+                            <TextBlock Text="timeouts and errors" Style="{StaticResource Tala.Caption}"/>
+                        </StackPanel>
+                    </Border>
+                </UniformGrid>
+            </StackPanel>
+            <Border Style="{StaticResource Tala.Card}" Margin="40,0,40,32" VerticalAlignment="Top">
+                <DataGrid x:Name="Diagnostics" Style="{StaticResource Tala.DataGrid}" Margin="0,0,0,4">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Time" Binding="{Binding Time}" Width="Auto" MinWidth="150" ElementStyle="{StaticResource Tala.Cell}"/>
+                        <DataGridTextColumn Header="Audio s" Binding="{Binding AudioSeconds}" Width="Auto" MinWidth="76" ElementStyle="{StaticResource Tala.Cell.Right}"/>
+                        <DataGridTextColumn Header="Words" Binding="{Binding Words}" Width="Auto" MinWidth="64" ElementStyle="{StaticResource Tala.Cell.Right}"/>
+                        <DataGridTextColumn Header="STT" Binding="{Binding SttLatencyMs}" Width="Auto" MinWidth="64" ElementStyle="{StaticResource Tala.Cell.Right}"/>
+                        <DataGridTextColumn Header="Correction" Binding="{Binding CorrectionLatencyMs}" Width="Auto" MinWidth="96" ElementStyle="{StaticResource Tala.Cell.Right}"/>
+                        <DataGridTemplateColumn Header="Total" Width="Auto" MinWidth="64">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock x:Name="Total" Text="{Binding TotalLatencyMs}" Style="{StaticResource Tala.Cell.Right}"/>
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding IsError}" Value="True">
+                                            <Setter TargetName="Total" Property="Foreground" Value="{DynamicResource Tala.ErrorBrush}"/>
+                                            <Setter TargetName="Total" Property="FontWeight" Value="SemiBold"/>
+                                        </DataTrigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="Tokens" Binding="{Binding Tokens}" Width="Auto" MinWidth="72" ElementStyle="{StaticResource Tala.Cell.Right}"/>
+                        <DataGridTemplateColumn Header="Status" Width="Auto" MinWidth="76">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Border x:Name="Chip" Style="{StaticResource Tala.Chip.Success}">
+                                        <TextBlock Text="{Binding StatusText}"/>
+                                    </Border>
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding Status}" Value="Empty">
+                                            <Setter TargetName="Chip" Property="Style" Value="{StaticResource Tala.Chip}"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Status}" Value="Error">
+                                            <Setter TargetName="Chip" Property="Style" Value="{StaticResource Tala.Chip.Error}"/>
+                                        </DataTrigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Provider or error" Width="*" MinWidth="140">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock x:Name="Info" Text="{Binding Info}" ToolTip="{Binding Info}" Style="{StaticResource Tala.Cell.Muted}"/>
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding IsError}" Value="True">
+                                            <Setter TargetName="Info" Property="Foreground" Value="{DynamicResource Tala.ErrorBrush}"/>
+                                        </DataTrigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </Border>
+            </DockPanel>
+        </Grid>
+
+        <!-- Settings -->
+        <DockPanel x:Name="SettingsPage" Grid.Column="1" Visibility="Collapsed">
+            <Border DockPanel.Dock="Bottom" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Tala.CardStrokeBrush}"
+                    Background="{DynamicResource Tala.WindowBrush}" Padding="40,14">
+                <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="760"/></Grid.ColumnDefinitions>
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                    </Grid.RowDefinitions>
-
-                    <TextBlock Grid.Row="0" Grid.ColumnSpan="2" Text="{Binding Header}"
-                               FontSize="11" Opacity="0.65" Margin="0,0,0,4" TextTrimming="CharacterEllipsis"/>
-
-                    <!-- TextBox so part of the text can be selected with the mouse. -->
-                    <TextBox Grid.Row="1" Grid.Column="0" Text="{Binding Text, Mode=OneWay}"
-                             IsReadOnly="True" TextWrapping="Wrap" BorderThickness="0"
-                             Background="Transparent" Padding="0" MinHeight="0"/>
-
-                    <StackPanel Grid.Row="1" Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Top">
-                        <Button Content="Copy" MinWidth="90" Margin="0,0,0,4"
-                                Click="OnCopy" Tag="{Binding}"/>
-                        <Button Content="Delete" MinWidth="90"
-                                Click="OnDelete" Tag="{Binding}"
-                                ToolTip="Deletes the dictation text. The numbers in the statistics stay."/>
+                    <TextBlock x:Name="SaveResult" Text="Tala restarts to apply the changes." Style="{StaticResource Tala.Caption}"
+                               FontSize="13" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                        <Button Content="Discard" Style="{StaticResource Tala.Button}" Margin="0,0,8,0" Click="OnDiscardSettings"/>
+                        <Button Content="Save and restart" Style="{StaticResource Tala.AccentButton}" Click="OnSaveSettings"/>
                     </StackPanel>
-
-                    <Expander Grid.Row="2" Grid.ColumnSpan="2" Header="Original transcript" Margin="0,6,0,0"
-                              Visibility="{Binding RawVisibility}">
-                        <TextBox Text="{Binding Raw, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap"
-                                 BorderThickness="0" Background="Transparent" Padding="0" Opacity="0.75"/>
-                    </Expander>
+                </Grid>
                 </Grid>
             </Border>
-        </DataTemplate>
-    </Window.Resources>
 
-    <TabControl x:Name="Tabs" Margin="8">
-        <TabItem Header="Overview">
-            <DockPanel Margin="8">
-                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
-                    <ComboBox x:Name="Period" DockPanel.Dock="Left" Width="170" SelectedIndex="0" SelectionChanged="OnPeriodChanged">
-                        <ComboBoxItem Content="Today"/>
-                        <ComboBoxItem Content="Last 7 days"/>
-                        <ComboBoxItem Content="Last 30 days"/>
-                        <ComboBoxItem Content="All time"/>
-                    </ComboBox>
-                    <Button DockPanel.Dock="Right" Content="Refresh" HorizontalAlignment="Right" Click="OnRefresh"/>
-                </DockPanel>
+            <ScrollViewer x:Name="SettingsScroll" VerticalScrollBarVisibility="Auto">
+                <Grid Margin="40,32,40,40">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="760"/></Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Text="Settings" Style="{StaticResource Tala.PageTitle}"/>
+                    <TextBlock Text="Connection and hotkey changes apply after a restart." Style="{StaticResource Tala.PageSubtitle}" Margin="0,4,0,24"/>
 
-                <UniformGrid x:Name="Tiles" DockPanel.Dock="Top" Columns="5" Rows="2" Margin="0,0,0,12"/>
-
-                <TextBlock DockPanel.Dock="Top" Text="Recent dictations" FontWeight="SemiBold" Margin="0,0,0,8"/>
-                <TextBlock x:Name="RecentEmpty" DockPanel.Dock="Top" Opacity="0.65" TextWrapping="Wrap" Visibility="Collapsed"/>
-
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <ItemsControl x:Name="RecentList" ItemTemplate="{StaticResource DictationCard}"/>
-                </ScrollViewer>
-            </DockPanel>
-        </TabItem>
-
-        <TabItem Header="History">
-            <DockPanel Margin="8">
-                <TextBlock x:Name="HistoryEmpty" DockPanel.Dock="Top" Opacity="0.65" TextWrapping="Wrap" Visibility="Collapsed"/>
-                <ListBox x:Name="HistoryList"
-                         ItemTemplate="{StaticResource DictationCard}"
-                         BorderThickness="0" Background="Transparent"
-                         HorizontalContentAlignment="Stretch"
-                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                         VirtualizingPanel.IsVirtualizing="True"
-                         VirtualizingPanel.ScrollUnit="Pixel">
-                    <ListBox.ItemContainerStyle>
-                        <!-- No selection or highlight, the card is read only. -->
-                        <Style TargetType="ListBoxItem">
-                            <Setter Property="Padding" Value="0"/>
-                            <Setter Property="Template">
-                                <Setter.Value>
-                                    <ControlTemplate TargetType="ListBoxItem">
-                                        <ContentPresenter/>
-                                    </ControlTemplate>
-                                </Setter.Value>
-                            </Setter>
-                        </Style>
-                    </ListBox.ItemContainerStyle>
-                </ListBox>
-            </DockPanel>
-        </TabItem>
-
-        <TabItem Header="Diagnostics">
-            <DataGrid x:Name="Diagnostics" Margin="8"
-                      AutoGenerateColumns="False"
-                      IsReadOnly="True"
-                      HeadersVisibility="Column"
-                      GridLinesVisibility="Horizontal"
-                      CanUserAddRows="False">
-                <DataGrid.Columns>
-                    <DataGridTextColumn Header="Time" Binding="{Binding Time}" Width="120"/>
-                    <DataGridTextColumn Header="Audio [s]" Binding="{Binding AudioSeconds}" Width="80"/>
-                    <DataGridTextColumn Header="Words" Binding="{Binding Words}" Width="65"/>
-                    <DataGridTextColumn Header="STT [ms]" Binding="{Binding SttLatencyMs}" Width="80"/>
-                    <DataGridTextColumn Header="Correction [ms]" Binding="{Binding CorrectionLatencyMs}" Width="100"/>
-                    <DataGridTextColumn Header="Total [ms]" Binding="{Binding TotalLatencyMs}" Width="95"/>
-                    <DataGridTextColumn Header="Tokens" Binding="{Binding Tokens}" Width="80"/>
-                    <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="65"/>
-                    <DataGridTextColumn Header="Provider / error" Binding="{Binding Info}" Width="*"/>
-                </DataGrid.Columns>
-            </DataGrid>
-        </TabItem>
-
-        <TabItem x:Name="SettingsTab" Header="Settings">
-            <ScrollViewer VerticalScrollBarVisibility="Auto">
-                <StackPanel Margin="8" MaxWidth="640" HorizontalAlignment="Left">
                     <!-- Why dictation does not work (missing key etc.), shown only when there is a problem. -->
-                    <Border x:Name="ProblemBanner" Visibility="Collapsed" Padding="12,8" Margin="0,0,0,16" CornerRadius="6"
-                            Background="{DynamicResource SystemFillColorCautionBackgroundBrush}">
-                        <TextBlock x:Name="ProblemText" TextWrapping="Wrap"/>
+                    <Border x:Name="ProblemBanner" Visibility="Collapsed" Padding="16,14" Margin="0,0,0,24" CornerRadius="12"
+                            BorderThickness="1" Background="{DynamicResource Tala.WarningBgBrush}" BorderBrush="{DynamicResource Tala.WarningStrokeBrush}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <theme:Icon Data="{StaticResource Icon.Warning}" Foreground="{DynamicResource Tala.WarningTextBrush}"
+                                        VerticalAlignment="Top" Margin="0,1,12,0"/>
+                            <TextBlock x:Name="ProblemText" Grid.Column="1" TextWrapping="Wrap" FontSize="14" LineHeight="20"
+                                       Foreground="{DynamicResource Tala.WarningTextBrush}"/>
+                        </Grid>
                     </Border>
 
-                    <TextBlock Text="Azure" FontWeight="SemiBold" Margin="0,0,0,8"/>
-                    <TextBlock Text="Endpoint" Margin="0,0,0,4"/>
-                    <TextBox x:Name="EndpointBox" Margin="0,0,0,2"/>
-                    <TextBlock Text="E.g. https://my-foundry.openai.azure.com" Opacity="0.65" FontSize="12" Margin="0,0,0,10"/>
+                    <TextBlock Text="Azure connection" Style="{StaticResource Tala.SectionTitle}" Margin="0,0,0,10"/>
+                    <Border Style="{StaticResource Tala.Card}" Margin="0,0,0,28">
+                        <StackPanel>
+                            <StackPanel Margin="20,20,20,20">
+                                <TextBlock Text="Endpoint" Style="{StaticResource Tala.FieldLabel}"/>
+                                <TextBox x:Name="EndpointBox" Style="{StaticResource Tala.TextBox}" AutomationProperties.Name="Endpoint"/>
+                                <TextBlock Text="Azure AI Foundry resource, e.g. https://my-foundry.openai.azure.com. One key serves Speech and OpenAI."
+                                           Style="{StaticResource Tala.Caption}" Margin="0,6,0,18"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="16"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Text="API key" Style="{StaticResource Tala.FieldLabel}"/>
+                                        <PasswordBox x:Name="ApiKeyBox" Style="{StaticResource Tala.PasswordBox}" AutomationProperties.Name="API key"/>
+                                        <TextBlock x:Name="ApiKeyHint" Style="{StaticResource Tala.Caption}" Margin="0,6,0,0"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="Speech region" Style="{StaticResource Tala.FieldLabel}"/>
+                                        <TextBox x:Name="RegionBox" Style="{StaticResource Tala.TextBox}" AutomationProperties.Name="Speech region"/>
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+                            <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Tala.DividerBrush}" Background="{DynamicResource Tala.HeaderBrush}"
+                                    CornerRadius="0,0,11,11" Padding="20,14">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Button x:Name="TestButton" Content="Test connection" Style="{StaticResource Tala.Button}" Click="OnTestConnection"/>
+                                    <TextBlock x:Name="TestResult" Grid.Column="1" Text="Checks Speech and correction with the values above."
+                                               Style="{StaticResource Tala.Caption}" FontSize="13" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                                </Grid>
+                            </Border>
+                        </StackPanel>
+                    </Border>
 
-                    <TextBlock Text="API key" Margin="0,0,0,4"/>
-                    <PasswordBox x:Name="ApiKeyBox" Margin="0,0,0,2"/>
-                    <TextBlock x:Name="ApiKeyHint" Opacity="0.65" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                    <TextBlock Text="Recognition" Style="{StaticResource Tala.SectionTitle}" Margin="0,0,0,10"/>
+                    <Border Style="{StaticResource Tala.Card}" Margin="0,0,0,28" Padding="20">
+                        <StackPanel>
+                            <TextBlock Text="Domain terms" Style="{StaticResource Tala.FieldLabel}" Margin="0,0,0,2"/>
+                            <TextBlock Text="Names and abbreviations recognition should prefer. One term per line. Correction receives them too."
+                                       Style="{StaticResource Tala.Caption}" Margin="0,0,0,10"/>
+                            <TextBox x:Name="TermsBox" Style="{StaticResource Tala.TextArea}" MinHeight="110" MaxHeight="220"
+                                     AutomationProperties.Name="Domain terms"/>
+                        </StackPanel>
+                    </Border>
 
-                    <TextBlock Text="Region (Azure Speech)" Margin="0,0,0,4"/>
-                    <TextBox x:Name="RegionBox" Width="220" HorizontalAlignment="Left" Margin="0,0,0,10"/>
+                    <TextBlock Text="Hotkey" Style="{StaticResource Tala.SectionTitle}" Margin="0,0,0,10"/>
+                    <Border Style="{StaticResource Tala.Card}" Margin="0,0,0,28">
+                        <StackPanel>
+                            <Grid Style="{StaticResource SettingRow}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Margin="0,0,16,0">
+                                    <TextBlock Text="Push to talk" Style="{StaticResource Tala.RowTitle}"/>
+                                    <TextBlock Text="Hold, speak, release. Another key while holding cancels, so Ctrl + Alt + T keeps working. Keys: Ctrl, Alt, Shift, Win (also LCtrl, RAlt…), F1 to F24, Space, CapsLock, ScrollLock, Pause, Insert, Apps, joined with +."
+                                               Style="{StaticResource Tala.Caption}" Margin="0,2,0,0"/>
+                                </StackPanel>
+                                <ComboBox x:Name="HotkeyBox" Grid.Column="1" IsEditable="True" Width="200" VerticalAlignment="Center"
+                                          AutomationProperties.Name="Hotkey">
+                                    <ComboBoxItem Content="Ctrl + Alt"/>
+                                    <ComboBoxItem Content="Ctrl + Win"/>
+                                    <ComboBoxItem Content="Ctrl + Shift"/>
+                                    <ComboBoxItem Content="RCtrl"/>
+                                    <ComboBoxItem Content="RAlt"/>
+                                    <ComboBoxItem Content="CapsLock"/>
+                                    <ComboBoxItem Content="ScrollLock"/>
+                                    <ComboBoxItem Content="F13"/>
+                                </ComboBox>
+                            </Grid>
+                            <Border Height="1" Background="{DynamicResource Tala.DividerBrush}"/>
+                            <Grid Style="{StaticResource SettingRow}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Margin="0,0,16,0">
+                                    <TextBlock Text="Do not pass the key to other apps" Style="{StaticResource Tala.RowTitle}"/>
+                                    <TextBlock Text="Only for a single key, such as F13 or Right Ctrl." Style="{StaticResource Tala.Caption}" Margin="0,2,0,0"/>
+                                </StackPanel>
+                                <CheckBox x:Name="SuppressBox" Grid.Column="1" Style="{StaticResource Tala.Switch}"
+                                          AutomationProperties.Name="Do not pass the key to other apps"/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
 
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,20">
-                        <Button x:Name="TestButton" Content="Test connection" Click="OnTestConnection"/>
-                        <TextBlock x:Name="TestResult" VerticalAlignment="Center" TextWrapping="Wrap" Margin="12,0,0,0" MaxWidth="440"/>
-                    </StackPanel>
+                    <TextBlock Text="Privacy and overlay" Style="{StaticResource Tala.SectionTitle}" Margin="0,0,0,10"/>
+                    <Border Style="{StaticResource Tala.Card}" Margin="0,0,0,28">
+                        <StackPanel>
+                            <Grid Style="{StaticResource SettingRow}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Margin="0,0,16,0">
+                                    <TextBlock Text="Store dictation texts" Style="{StaticResource Tala.RowTitle}"/>
+                                    <TextBlock Text="Without it, history keeps only numbers. Applies immediately." Style="{StaticResource Tala.Caption}" Margin="0,2,0,0"/>
+                                </StackPanel>
+                                <CheckBox x:Name="StoreText" Grid.Column="1" Style="{StaticResource Tala.Switch}" Click="OnStoreTextChanged"
+                                          AutomationProperties.Name="Store dictation texts"/>
+                            </Grid>
+                            <Border Height="1" Background="{DynamicResource Tala.DividerBrush}"/>
+                            <Grid Style="{StaticResource SettingRow}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Margin="0,0,16,0">
+                                    <TextBlock Text="Overlay position" Style="{StaticResource Tala.RowTitle}"/>
+                                    <TextBlock Text="Drag the overlay with the mouse to move it. The position is remembered." Style="{StaticResource Tala.Caption}" Margin="0,2,0,0"/>
+                                </StackPanel>
+                                <Button Grid.Column="1" Content="Reset" Style="{StaticResource Tala.Button}" Click="OnResetOverlay"/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
 
-                    <TextBlock Text="Domain terms" FontWeight="SemiBold" Margin="0,0,0,4"/>
-                    <TextBlock Text="Words that recognition should prefer (product and company names, abbreviations). One term per line."
-                               Opacity="0.65" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                    <TextBox x:Name="TermsBox" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="110" MaxHeight="220"
-                             VerticalScrollBarVisibility="Auto" Margin="0,0,0,20"/>
-
-                    <TextBlock Text="Hotkey" FontWeight="SemiBold" Margin="0,0,0,4"/>
-                    <TextBlock Text="Hold, speak and release. Pressing another key while holding cancels the recording, so shortcuts like Ctrl + Alt + T keep working."
-                               Opacity="0.65" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                    <ComboBox x:Name="HotkeyBox" IsEditable="True" Width="220" HorizontalAlignment="Left" Margin="0,0,0,2">
-                        <ComboBoxItem Content="Ctrl + Alt"/>
-                        <ComboBoxItem Content="Ctrl + Win"/>
-                        <ComboBoxItem Content="Ctrl + Shift"/>
-                        <ComboBoxItem Content="RCtrl"/>
-                        <ComboBoxItem Content="RAlt"/>
-                        <ComboBoxItem Content="CapsLock"/>
-                        <ComboBoxItem Content="ScrollLock"/>
-                        <ComboBoxItem Content="F13"/>
-                    </ComboBox>
-                    <TextBlock Text="Ctrl, Alt, Shift, Win (also LCtrl, RAlt…), F1 to F24, Space, CapsLock, ScrollLock, Pause, Insert, Apps, joined with +."
-                               Opacity="0.65" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                    <CheckBox x:Name="SuppressBox" Content="Do not pass the key to other applications (single key only)" Margin="0,0,0,20"/>
-
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,28">
-                        <Button Content="Save and restart" Click="OnSaveSettings" Style="{DynamicResource AccentButtonStyle}"/>
-                        <TextBlock x:Name="SaveResult" VerticalAlignment="Center" TextWrapping="Wrap" Margin="12,0,0,0" MaxWidth="440"/>
-                    </StackPanel>
-
-                    <TextBlock Text="History" FontWeight="SemiBold" Margin="0,0,0,4"/>
-                    <CheckBox x:Name="StoreText" Content="Store dictation texts" Click="OnStoreTextChanged"/>
-                    <TextBlock Text="Without storing, history shows only numbers, not text. The change applies immediately."
-                               Opacity="0.65" TextWrapping="Wrap" Margin="0,2,0,20"/>
-
-                    <TextBlock Text="Overlay" FontWeight="SemiBold" Margin="0,0,0,4"/>
-                    <TextBlock Text="The overlay can be dragged with the mouse; its position is saved."
-                               Opacity="0.65" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                    <Button Content="Reset overlay position" HorizontalAlignment="Left" Click="OnResetOverlay" Margin="0,0,0,20"/>
-
-                    <TextBlock Text="Advanced" FontWeight="SemiBold" Margin="0,0,0,4"/>
-                    <TextBlock Text="Other settings (deployments, correction prompt, language…) are in settings.json and take effect after the app restarts."
-                               Opacity="0.65" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                    <StackPanel Orientation="Horizontal">
-                        <Button Content="Open settings.json" Click="OnOpenSettings" Margin="0,0,8,0"/>
-                        <Button Content="Open data folder" Click="OnOpenDataFolder"/>
-                    </StackPanel>
+                    <TextBlock Text="Advanced" Style="{StaticResource Tala.SectionTitle}" Margin="0,0,0,10"/>
+                    <Border Style="{StaticResource Tala.Card}">
+                        <Grid Style="{StaticResource SettingRow}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Margin="0,0,16,0">
+                                <TextBlock Text="settings.json" Style="{StaticResource Tala.RowTitle}"/>
+                                <TextBlock Text="Deployments, correction prompt, language and pricing. Read when the app starts." Style="{StaticResource Tala.Caption}" Margin="0,2,0,0"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                <Button Content="Open file" Style="{StaticResource Tala.Button}" Margin="0,0,8,0" Click="OnOpenSettings"/>
+                                <Button Content="Open folder" Style="{StaticResource Tala.Button}" Click="OnOpenDataFolder"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
                 </StackPanel>
+                </Grid>
             </ScrollViewer>
-        </TabItem>
-    </TabControl>
+        </DockPanel>
+    </Grid>
 </Window>

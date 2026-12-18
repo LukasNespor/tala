@@ -3,6 +3,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Shapes;
 using System.Windows.Threading;
 using Tala.App.Interop;
 using Tala.Core.Model;
@@ -10,7 +11,8 @@ using Tala.Core.Model;
 namespace Tala.App.Overlay;
 
 /// <summary>
-/// Floating status indicator. It never gets focus (WS_EX_NOACTIVATE), otherwise pasted text would end up
+/// Floating status indicator: a dark pill with a dot while idle, red dot, level bars and elapsed time while recording,
+/// a spinner while processing and an icon with a short text when done. It never gets focus (WS_EX_NOACTIVATE), otherwise pasted text would end up
 /// in the wrong window. It can be dragged with the mouse: a click does not activate it, so focus stays in the original window.
 /// The position is computed and stored in physical pixels (the app is PerMonitorV2; WPF Left/Top in DIP would
 /// not match on monitors with different DPI).
@@ -18,27 +20,40 @@ namespace Tala.App.Overlay;
 public partial class OverlayWindow : Window
 {
     private static readonly Brush Grey = Freeze(Color.FromRgb(0x9E, 0x9E, 0x9E));
-    private static readonly Brush Red = Freeze(Color.FromRgb(0xE5, 0x48, 0x4D));
-    private static readonly Brush Blue = Freeze(Color.FromRgb(0x3E, 0x8E, 0xF7));
-    private static readonly Brush Purple = Freeze(Color.FromRgb(0x9B, 0x6B, 0xF2));
-    private static readonly Brush Green = Freeze(Color.FromRgb(0x30, 0xA4, 0x6C));
-    private static readonly Brush Orange = Freeze(Color.FromRgb(0xF5, 0x9E, 0x0B));
+    private static readonly Brush Red = Freeze(Color.FromRgb(0xFF, 0x4D, 0x4F));
+    private static readonly Brush BarRed = Freeze(Color.FromRgb(0xFF, 0x6B, 0x6B));
+    private static readonly Brush Green = Freeze(Color.FromRgb(0x4A, 0xDE, 0x80));
+    private static readonly Brush Amber = Freeze(Color.FromRgb(0xF0, 0xB8, 0x60));
+    private static readonly Brush Coral = Freeze(Color.FromRgb(0xFF, 0x8A, 0x80));
 
     private const int DragThresholdPx = 3;
 
-    // Sizes in DIP. Without content the overlay is a ring with a dot, with content a fixed-width bubble.
-    private const double PillHeight = 26;
-    private const double PaddingX = 9;
-    private const double DotAndGap = 10 + 8;
-    private const double LevelWidth = 44; // minimum width of the level meter
+    // Sizes in DIP. Without content the overlay is a circle with a dot, with content a fixed-width pill.
+    private const double PillHeight = 36;
+    private const double PaddingLeft = 10;
+    private const double PaddingRight = 16;
+    private const double IndicatorAndGap = 16 + 10;
     private const double TextSlack = 4; // slack for rounding and font smoothing
 
-    /// <summary>Texts the overlay shows. The bubble width is computed from the longest; longer errors are trimmed.</summary>
-    private static readonly string[] KnownLabels = ["Transcribing…", "Correcting…", "Nothing recognized", "Pasted without correction", "Error"];
+    // Room around the pill for the drop shadow; transparent and outside the visible pill.
+    private const double ShadowMargin = 14;
+
+    // Level meter: bars that scroll left with each audio buffer.
+    private const int BarCount = 8;
+    private const double BarWidth = 3;
+    private const double BarGap = 2;
+    private const double BarMinHeight = 3;
+    private const double BarMaxHeight = 18;
+
+    /// <summary>Texts the overlay shows. The pill width is computed from the longest; longer errors are trimmed.</summary>
+    private static readonly string[] KnownLabels = ["Transcribing…", "Correcting…", "Nothing recognized", "Pasted without correction", "Copied to the clipboard", "Error"];
 
     private readonly double _expandedWidth;
 
     private readonly DispatcherTimer _revertTimer;
+    private readonly DispatcherTimer _elapsedTimer;
+    private readonly double[] _levels = new double[BarCount];
+    private DateTime _recordingStarted;
     private readonly Action<int?, int?> _savePosition;
     private IntPtr _hwnd;
 
@@ -57,18 +72,35 @@ public partial class OverlayWindow : Window
         InitializeComponent();
         _savePosition = savePosition;
 
-        // Text and level meter fill the same width next to the dot.
-        var contentWidth = Math.Max(LevelWidth, KnownLabels.Max(MeasureLabel) + TextSlack);
+        for (var i = 0; i < BarCount; i++)
+        {
+            Bars.Children.Add(new Rectangle
+            {
+                Width = BarWidth,
+                Height = BarMinHeight,
+                RadiusX = BarWidth / 2,
+                RadiusY = BarWidth / 2,
+                Fill = BarRed,
+                Margin = new Thickness(i == 0 ? 0 : BarGap, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+        }
+
+        // The label, or the level meter with the time, sits next to the indicator; the wider of them sets the pill width.
+        var levelWidth = BarCount * BarWidth + (BarCount - 1) * BarGap + Elapsed.Margin.Left + MeasureText("0:00", Elapsed) + TextSlack;
+        var contentWidth = Math.Max(levelWidth, KnownLabels.Max(t => MeasureText(t, Label)) + TextSlack);
         Label.Width = contentWidth;
-        LevelTrack.Width = contentWidth;
-        _expandedWidth = Math.Ceiling(2 * Pill.BorderThickness.Left + 2 * PaddingX + DotAndGap + contentWidth);
+        _expandedWidth = Math.Ceiling(2 * Pill.BorderThickness.Left + PaddingLeft + PaddingRight + IndicatorAndGap + contentWidth);
         Label.RenderTransform = new TranslateTransform(0, -OpticalCenterOffset());
 
-        // Fixed window size = the widest state. The window never grows or shrinks; only the bubble inside changes.
-        Width = _expandedWidth;
-        Height = PillHeight;
+        // Fixed window size = the widest state plus the shadow. The window never grows or shrinks; only the pill inside changes.
+        Width = _expandedWidth + 2 * ShadowMargin;
+        Height = PillHeight + 2 * ShadowMargin;
         Pill.Height = PillHeight;
         Pill.CornerRadius = new CornerRadius(PillHeight / 2);
+
+        _elapsedTimer = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(250) };
+        _elapsedTimer.Tick += (_, _) => ShowElapsed();
 
         if (initialX is { } x && initialY is { } y)
         {
@@ -167,49 +199,60 @@ public partial class OverlayWindow : Window
     public void SetState(DictationState state, string? detail)
     {
         _revertTimer.Stop();
+        _elapsedTimer.Stop();
         Dot.BeginAnimation(OpacityProperty, null);
+        SpinnerRotation.BeginAnimation(RotateTransform.AngleProperty, null);
         Pill.Opacity = 1;
-        LevelTrack.Visibility = Visibility.Collapsed;
+        Halo.Visibility = Visibility.Collapsed;
+        Dot.Visibility = Visibility.Collapsed;
+        Spinner.Visibility = Visibility.Collapsed;
+        StatusIcon.Visibility = Visibility.Collapsed;
+        Level.Visibility = Visibility.Collapsed;
         Label.ToolTip = null;
 
         switch (state)
         {
             case DictationState.Idle:
-                Dot.Fill = Grey;
-                Pill.Opacity = 0.45;
+                ShowDot(Grey);
+                Pill.Opacity = 0.55;
                 ShowLabel(null);
                 break;
 
             case DictationState.Recording:
-                Dot.Fill = Red;
+                ShowDot(Red);
+                Halo.Visibility = Visibility.Visible;
                 Pulse(0.6);
-                LevelBar.Width = 0;
-                LevelTrack.Visibility = Visibility.Visible;
+                Array.Clear(_levels);
+                ShowLevels();
+                _recordingStarted = DateTime.UtcNow;
+                ShowElapsed();
+                _elapsedTimer.Start();
+                Level.Visibility = Visibility.Visible;
                 ShowLabel(null);
                 break;
 
             case DictationState.Transcribing:
-                Dot.Fill = Blue;
-                Pulse(0.4);
+                Spin();
                 ShowLabel(detail ?? "Transcribing…");
                 break;
 
             case DictationState.Correcting:
-                Dot.Fill = Purple;
-                Pulse(0.4);
+                Spin();
                 ShowLabel(detail ?? "Correcting…");
                 break;
 
             case DictationState.Done:
-                Dot.Fill = detail is null ? Green : Orange;
-                ShowLabel(detail);
-                RevertAfter(detail is null ? 700 : 2000);
+                // No detail = pasted as planned. A detail ("Pasted without correction", "Nothing recognized",
+                // "Copied to the clipboard") means the user may need to act, so it stays longer.
+                ShowIcon(detail is null ? "Icon.Check" : "Icon.Warning", detail is null ? Green : Amber);
+                ShowLabel(detail ?? "Pasted");
+                RevertAfter(detail is null ? 1200 : 2500);
                 break;
 
             case DictationState.Error:
-                Dot.Fill = Orange;
+                ShowIcon("Icon.Warning", Coral);
                 ShowLabel(detail ?? "Error");
-                // A longer error is trimmed to the bubble width; the full text is in the tooltip and the statistics.
+                // A longer error is trimmed to the pill width; the full text is in the tooltip and the statistics.
                 Label.ToolTip = detail;
                 RevertAfter(4000);
                 break;
@@ -218,13 +261,39 @@ public partial class OverlayWindow : Window
         ApplyShape();
     }
 
-    /// <summary>Without content a ring with a dot in the middle, with content a fixed-width bubble with the dot on the left.</summary>
+    /// <summary>Without content a circle with a dot in the middle, with content a fixed-width pill with the indicator on the left.</summary>
     private void ApplyShape()
     {
-        var hasContent = LevelTrack.Visibility == Visibility.Visible || Label.Visibility == Visibility.Visible;
+        var hasContent = Level.Visibility == Visibility.Visible || Label.Visibility == Visibility.Visible;
         Pill.Width = hasContent ? _expandedWidth : PillHeight;
-        Pill.Padding = hasContent ? new Thickness(PaddingX, 0, PaddingX, 0) : new Thickness(0);
+        Pill.Padding = hasContent ? new Thickness(PaddingLeft, 0, PaddingRight, 0) : new Thickness(0);
         Inner.HorizontalAlignment = hasContent ? HorizontalAlignment.Left : HorizontalAlignment.Center;
+    }
+
+    private void ShowDot(Brush fill)
+    {
+        Dot.Fill = fill;
+        Dot.Visibility = Visibility.Visible;
+    }
+
+    private void ShowIcon(string geometryKey, Brush color)
+    {
+        StatusIcon.Data = (Geometry)FindResource(geometryKey);
+        StatusIcon.Foreground = color;
+        StatusIcon.Visibility = Visibility.Visible;
+    }
+
+    private void Spin()
+    {
+        Spinner.Visibility = Visibility.Visible;
+        var anim = new DoubleAnimation(0, 360, TimeSpan.FromSeconds(0.9)) { RepeatBehavior = RepeatBehavior.Forever };
+        SpinnerRotation.BeginAnimation(RotateTransform.AngleProperty, anim);
+    }
+
+    private void ShowElapsed()
+    {
+        var t = DateTime.UtcNow - _recordingStarted;
+        Elapsed.Text = $"{(int)t.TotalMinutes}:{t.Seconds:00}";
     }
 
     /// <summary>
@@ -247,26 +316,33 @@ public partial class OverlayWindow : Window
         return lettersCenter - lineHeight / 2;
     }
 
-    private double MeasureLabel(string text)
+    private double MeasureText(string text, System.Windows.Controls.TextBlock style)
     {
         var dpi = VisualTreeHelper.GetDpi(this);
         var formatted = new FormattedText(
             text,
             System.Globalization.CultureInfo.CurrentUICulture,
             FlowDirection.LeftToRight,
-            new Typeface(Label.FontFamily, Label.FontStyle, Label.FontWeight, Label.FontStretch),
-            Label.FontSize,
+            new Typeface(style.FontFamily, style.FontStyle, style.FontWeight, style.FontStretch),
+            style.FontSize,
             Brushes.White,
             dpi.PixelsPerDip);
         return formatted.WidthIncludingTrailingWhitespace;
     }
 
-    /// <summary>Level 0..1. Microphone peaks are low, hence the gain so movement is visible.</summary>
+    /// <summary>Level 0..1 of the latest audio buffer. Microphone peaks are low, hence the gain so movement is visible.</summary>
     public void SetLevel(float peak)
     {
-        if (LevelTrack.Visibility != Visibility.Visible) return;
-        var scaled = Math.Clamp(Math.Sqrt(peak) * 1.4, 0, 1);
-        LevelBar.Width = LevelTrack.Width * scaled;
+        if (Level.Visibility != Visibility.Visible) return;
+        Array.Copy(_levels, 1, _levels, 0, BarCount - 1);
+        _levels[^1] = Math.Clamp(Math.Sqrt(peak) * 1.4, 0, 1);
+        ShowLevels();
+    }
+
+    private void ShowLevels()
+    {
+        for (var i = 0; i < BarCount; i++)
+            ((Rectangle)Bars.Children[i]).Height = BarMinHeight + (BarMaxHeight - BarMinHeight) * _levels[i];
     }
 
     private void ShowLabel(string? text)
@@ -303,10 +379,10 @@ public partial class OverlayWindow : Window
             return;
         }
 
-        // Bottom center of the primary monitor's work area, above the taskbar.
+        // Bottom center of the primary monitor's work area, the pill 16 DIP above the taskbar (the window adds the shadow margin).
         var wa = SystemParameters.WorkArea;
         Left = wa.Left + (wa.Width - Width) / 2;
-        Top = wa.Bottom - Height - 16;
+        Top = wa.Bottom - Height - 16 + ShadowMargin;
     }
 
     private static Brush Freeze(Color c)

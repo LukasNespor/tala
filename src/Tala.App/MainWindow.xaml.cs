@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using Tala.Core.Abstractions;
 using Tala.Core.Model;
 using Tala.App.Interop;
@@ -12,14 +13,27 @@ using Tala.Core.Settings;
 namespace Tala.App;
 
 /// <summary>One dictation in the overview and history.</summary>
-public sealed record DictationItem(long Id, string Header, string Text, string? Raw)
+/// <param name="Header">Short meta line: time, recording length, words.</param>
+/// <param name="Details">All timings and the error, shown as the tooltip of the meta line.</param>
+/// <param name="Badge">"Without correction" when correction failed, "Error" for a failed dictation, otherwise null.</param>
+/// <param name="Day">Group in the history: Today, Yesterday or the date.</param>
+public sealed record DictationItem(long Id, string Header, string Details, string Text, string? Raw, string? Badge, bool IsError, string Day)
 {
     public Visibility RawVisibility => Raw is null ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility BadgeVisibility => Badge is null ? Visibility.Collapsed : Visibility.Visible;
+}
+
+/// <summary>One row of the diagnostics table.</summary>
+public sealed record DiagnosticsRow(
+    string Time, string AudioSeconds, int Words, string SttLatencyMs, string CorrectionLatencyMs,
+    string TotalLatencyMs, string Tokens, string Status, string Info, bool IsError)
+{
+    public string StatusText => Status == nameof(SessionStatus.Ok) ? "OK" : Status;
 }
 
 /// <summary>
-/// Main window: overview, history of dictations with text, latency diagnostics and settings.
-/// Mirrors the UI of the original Python version (Home, History, Settings).
+/// Main window: navigation on the left, pages for the overview, history of dictations with text,
+/// latency diagnostics and settings. Colors come from the theme tokens (Theme/Tokens.*.xaml).
 /// </summary>
 public partial class MainWindow : Window
 {
@@ -45,6 +59,7 @@ public partial class MainWindow : Window
 
         ApplySavedBounds(settings.Window);
         StoreText.IsChecked = settings.Stats.StoreText;
+        HotkeyKeys.ItemsSource = settings.Hotkey.Keys;
         LoadSettingsForm();
 
         Loaded += async (_, _) => await RefreshAsync();
@@ -72,13 +87,38 @@ public partial class MainWindow : Window
     /// <summary>Switches to Settings and shows why dictation does not work.</summary>
     public void ShowProblems(IReadOnlyList<string> problems)
     {
-        ProblemText.Text = "Dictation will not work until the settings are complete:\n" + string.Join("\n", problems.Select(p => "• " + p));
+        ProblemText.Inlines.Clear();
+        ProblemText.Inlines.Add(new System.Windows.Documents.Run("Dictation is off. ") { FontWeight = FontWeights.SemiBold });
+        ProblemText.Inlines.Add(new System.Windows.Documents.Run(string.Join(" ", problems)));
         ProblemBanner.Visibility = problems.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        SetStatus(problems.Count == 0);
         if (problems.Count > 0)
-            Tabs.SelectedItem = SettingsTab;
+            NavSettings.IsChecked = true;
     }
 
-    public void ShowSettingsTab() => Tabs.SelectedItem = SettingsTab;
+    public void ShowSettingsTab() => NavSettings.IsChecked = true;
+
+    /// <summary>The status card under the navigation: ready, or off until the settings are complete.</summary>
+    private void SetStatus(bool ready)
+    {
+        StatusDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, ready ? "Tala.SuccessBrush" : "Tala.WarningBrush");
+        StatusText.Text = ready ? "Ready to dictate" : "Dictation is off";
+        StatusHint.Visibility = ready ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void OnNavigate(object sender, RoutedEventArgs e)
+    {
+        // Checked fires for the default item while the window is being built, before the pages exist.
+        if (OverviewPage is null)
+            return;
+
+        OverviewPage.Visibility = sender == NavOverview ? Visibility.Visible : Visibility.Collapsed;
+        HistoryPage.Visibility = sender == NavHistory ? Visibility.Visible : Visibility.Collapsed;
+        DiagnosticsPage.Visibility = sender == NavDiagnostics ? Visibility.Visible : Visibility.Collapsed;
+        SettingsPage.Visibility = sender == NavSettings ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void OnShowHistory(object sender, RoutedEventArgs e) => NavHistory.IsChecked = true;
 
     private void LoadSettingsForm()
     {
@@ -128,7 +168,7 @@ public partial class MainWindow : Window
             if (_settings.Correction.Enabled)
             {
                 await ConnectionCheck.VerifyOpenAiAsync(form.Endpoint, key, _settings.Correction, cts.Token);
-                checks.Add($"korekce ({_settings.Correction.Deployment})");
+                checks.Add($"correction ({_settings.Correction.Deployment})");
             }
             TestResult.Text = $"OK: {string.Join(", ", checks)}.";
         }
@@ -181,23 +221,31 @@ public partial class MainWindow : Window
         var summary = await _repo.GetSummaryAsync(PeriodStartUtc(), _settings.Stats.TypingWpm);
         var sessions = await _repo.GetRecentAsync(HistoryLimit);
 
-        Tiles.Children.Clear();
-        AddTile("Dictations", summary.Sessions.ToString("N0", Culture));
-        AddTile("Words", summary.Words.ToString("N0", Culture));
-        AddTile("Dictation time", Format(summary.DictationTime));
-        AddTile("Words per minute", summary.WordsPerMinute.ToString("N0", Culture));
-        AddTile($"Time saved (vs. {_settings.Stats.TypingWpm} wpm)", Format(summary.EstimatedTimeSaved));
-        AddTile("Latency p50", summary.LatencyP50Ms is { } p50 ? $"{p50} ms" : "–");
-        AddTile("Latency p95", summary.LatencyP95Ms is { } p95 ? $"{p95} ms" : "–");
-        AddTile("Errors", summary.Errors.ToString("N0", Culture));
+        WordsValue.Text = summary.Words.ToString("N0", Culture);
+        WordsSub.Text = $"in {summary.Sessions.ToString("N0", Culture)} dictations";
+        SavedValue.Text = Format(summary.EstimatedTimeSaved);
+        SavedSub.Text = $"compared with typing at {_settings.Stats.TypingWpm} wpm";
+        PaceValue.Text = summary.WordsPerMinute.ToString("N0", Culture);
+        PaceSub.Text = $"{Format(summary.DictationTime)} of dictation";
+
+        P50Value.Text = Latency(summary.LatencyP50Ms);
+        P95Value.Text = Latency(summary.LatencyP95Ms);
+        ErrorsValue.Text = summary.Errors == 0 ? "None" : summary.Errors.ToString("N0", Culture);
+        ErrorsChip.Style = (Style)FindResource(summary.Errors == 0 ? "Tala.Chip.Success" : "Tala.Chip.Error");
+
         var pricing = _settings.Pricing;
-        AddTile("Transcription cost", Money(CostEstimate.Transcription(summary, pricing), pricing.Currency),
+        var transcription = CostEstimate.Transcription(summary, pricing);
+        var correction = CostEstimate.Correction(summary, pricing);
+        TranscriptionCost.Text = Money(transcription, pricing.Currency);
+        CorrectionCost.Text = Money(correction, pricing.Currency);
+        TotalCost.Text = Money(transcription + correction, pricing.Currency);
+        TranscriptionCostRow.ToolTip =
             $"Estimate: {Format(summary.TranscribedAudio)} of audio × {pricing.TranscriptionPerAudioHour.ToString(Culture)} {pricing.Currency} per hour. "
-            + "Prices are set in settings.json (Pricing).");
-        AddTile("Correction cost", Money(CostEstimate.Correction(summary, pricing), pricing.Currency),
+            + "Prices are set in settings.json (Pricing).";
+        CorrectionCostRow.ToolTip =
             $"Estimate: {summary.CorrectionInputTokens.ToString("N0", Culture)} input and {summary.CorrectionOutputTokens.ToString("N0", Culture)} output tokens "
             + $"× {pricing.CorrectionInputPerMillionTokens.ToString(Culture)} / {pricing.CorrectionOutputPerMillionTokens.ToString(Culture)} {pricing.Currency} per million. "
-            + "For older dictations without stored tokens, this is estimated from the word count.");
+            + "For older dictations without stored tokens, this is estimated from the word count.";
 
         var items = sessions
             .Where(s => !string.IsNullOrWhiteSpace(s.FinalText))
@@ -205,50 +253,89 @@ public partial class MainWindow : Window
             .ToList();
 
         RecentList.ItemsSource = items.Take(RecentCount).ToList();
-        HistoryList.ItemsSource = items;
+        RecentCard.Visibility = items.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        var history = new ListCollectionView(items);
+        history.GroupDescriptions.Add(new PropertyGroupDescription(nameof(DictationItem.Day)));
+        HistoryList.ItemsSource = history;
         ShowEmpty(RecentEmpty, items.Count == 0);
         ShowEmpty(HistoryEmpty, items.Count == 0);
 
-        Diagnostics.ItemsSource = sessions.Take(DiagnosticsLimit).Select(s => new
-        {
-            Time = s.StartedUtc.ToLocalTime().ToString("g", Culture),
-            AudioSeconds = (s.AudioMs / 1000.0).ToString("N1", Culture),
-            Words = s.WordsFinal,
-            s.SttLatencyMs,
-            CorrectionLatencyMs = s.CorrectionLatencyMs?.ToString(Culture) ?? "",
-            s.TotalLatencyMs,
-            Tokens = s.CorrectionInputTokens is { } i ? $"{i} / {s.CorrectionOutputTokens}" : "",
-            Status = s.Status.ToString(),
-            Info = s.Error ?? $"{s.SttProvider}{(s.CorrectorModel is null ? "" : " + " + s.CorrectorModel)}",
-        }).ToList();
+        var diagnostics = sessions.Take(DiagnosticsLimit).ToList();
+        Diagnostics.ItemsSource = diagnostics.Select(s => new DiagnosticsRow(
+            Time: Day(s.StartedUtc) is var day && day == "Today"
+                ? s.StartedUtc.ToLocalTime().ToString("t", Culture)
+                : s.StartedUtc.ToLocalTime().ToString("g", Culture),
+            AudioSeconds: (s.AudioMs / 1000.0).ToString("N1", Culture),
+            Words: s.WordsFinal,
+            SttLatencyMs: s.SttLatencyMs.ToString("N0", Culture),
+            CorrectionLatencyMs: s.CorrectionLatencyMs?.ToString("N0", Culture) ?? "–",
+            TotalLatencyMs: s.TotalLatencyMs.ToString("N0", Culture),
+            Tokens: s.CorrectionInputTokens is { } i ? $"{i.ToString("N0", Culture)} / {s.CorrectionOutputTokens?.ToString("N0", Culture)}" : "–",
+            Status: s.Status.ToString(),
+            Info: s.Error ?? $"{s.SttProvider}{(s.CorrectorModel is null ? "" : " · " + s.CorrectorModel)}",
+            IsError: s.Status == SessionStatus.Error)).ToList();
+
+        var ok = diagnostics.Where(s => s.Status == SessionStatus.Ok).ToList();
+        SttMedian.Text = Latency(Percentile(ok.Select(s => s.SttLatencyMs), 0.5));
+        CorrectionMedian.Text = Latency(Percentile(ok.Where(s => s.CorrectionLatencyMs is not null).Select(s => s.CorrectionLatencyMs!.Value), 0.5));
+        CorrectionModel.Text = _settings.Correction.Enabled ? _settings.Correction.Deployment : "correction is off";
+        TotalP95.Text = Latency(Percentile(ok.Select(s => s.TotalLatencyMs), 0.95));
+        var failed = diagnostics.Count(s => s.Status == SessionStatus.Error);
+        FailedValue.Text = $"{failed.ToString("N0", Culture)} of {diagnostics.Count.ToString("N0", Culture)}";
+        DiagnosticsSubtitle.Text = $"Latency of each step after the key is released, in milliseconds. Last {diagnostics.Count.ToString("N0", Culture)} dictations.";
     }
 
     private static DictationItem ToItem(DictationSession s)
     {
-        var parts = new List<string>
+        var started = s.StartedUtc.ToLocalTime();
+        var header = $"{started.ToString("t", Culture)}  ·  {Seconds(s.AudioMs)}  ·  {s.WordsFinal} words";
+
+        var details = new List<string>
         {
-            s.StartedUtc.ToLocalTime().ToString("g", Culture),
+            started.ToString("g", Culture),
             $"recording {Seconds(s.AudioMs)}",
             $"transcription {Seconds(s.SttLatencyMs)}",
         };
         if (s.CorrectionLatencyMs is { } corr)
-            parts.Add($"correction {Seconds(corr)}");
-        parts.Add($"{s.WordsFinal} words");
+            details.Add($"correction {Seconds(corr)}");
         if (s.Error is not null)
-            parts.Add(s.Error);
+            details.Add(s.Error);
+
+        var isError = s.Status == SessionStatus.Error;
+        var badge = isError ? "Error" : s.Error is not null ? "Without correction" : null;
 
         var final = s.FinalText!.Trim();
         var raw = s.RawText?.Trim();
         // Original transcript only where correction changed it.
-        return new DictationItem(s.Id, string.Join("  ·  ", parts), final,
-            string.IsNullOrEmpty(raw) || raw == final ? null : raw);
+        return new DictationItem(s.Id, header, string.Join("  ·  ", details), final,
+            string.IsNullOrEmpty(raw) || raw == final ? null : raw, badge, isError, Day(s.StartedUtc));
     }
+
+    private static string Day(DateTimeOffset startedUtc)
+    {
+        var date = startedUtc.ToLocalTime().Date;
+        return date == DateTime.Today ? "Today"
+            : date == DateTime.Today.AddDays(-1) ? "Yesterday"
+            : date.ToString("D", Culture);
+    }
+
+    /// <summary>Nearest-rank percentile, null without values.</summary>
+    private static int? Percentile(IEnumerable<int> values, double p)
+    {
+        var sorted = values.Order().ToList();
+        if (sorted.Count == 0)
+            return null;
+        var rank = (int)Math.Ceiling(p * sorted.Count) - 1;
+        return sorted[Math.Clamp(rank, 0, sorted.Count - 1)];
+    }
+
+    private static string Latency(int? ms) => ms is { } v ? $"{v.ToString("N0", Culture)} ms" : "–";
 
     private void ShowEmpty(TextBlock target, bool empty)
     {
         target.Text = _settings.Stats.StoreText
             ? $"No dictations yet. Hold {string.Join(" + ", _settings.Hotkey.Keys)} and speak."
-            : "Dictation texts are not stored. Turn storing on in the Settings tab.";
+            : "Dictation texts are not stored. Turn on “Store dictation texts” in Settings.";
         target.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -343,24 +430,18 @@ public partial class MainWindow : Window
         }
     }
 
+    private int _period;
+
     private DateTimeOffset? PeriodStartUtc()
     {
         var today = new DateTimeOffset(DateTime.Today);
-        return Period.SelectedIndex switch
+        return _period switch
         {
             0 => today,
             1 => today.AddDays(-6),
             2 => today.AddDays(-29),
             _ => null,
         };
-    }
-
-    private void AddTile(string caption, string value, string? tooltip = null)
-    {
-        var panel = new StackPanel { Margin = new Thickness(0, 0, 12, 12), ToolTip = tooltip, Background = System.Windows.Media.Brushes.Transparent };
-        panel.Children.Add(new TextBlock { Text = caption, Opacity = 0.65, FontSize = 12 });
-        panel.Children.Add(new TextBlock { Text = value, FontSize = 22, FontWeight = FontWeights.SemiBold });
-        Tiles.Children.Add(panel);
     }
 
     /// <summary>Small amounts with three decimals, so they do not all show as 0.00.</summary>
@@ -380,8 +461,16 @@ public partial class MainWindow : Window
 
     private async void OnRefresh(object sender, RoutedEventArgs e) => await RefreshAsync();
 
-    private async void OnPeriodChanged(object sender, SelectionChangedEventArgs e)
+    private async void OnPeriodChanged(object sender, RoutedEventArgs e)
     {
+        _period = int.Parse((string)((FrameworkElement)sender).Tag, CultureInfo.InvariantCulture);
         if (IsLoaded) await RefreshAsync();
+    }
+
+    private void OnDiscardSettings(object sender, RoutedEventArgs e)
+    {
+        LoadSettingsForm();
+        ApiKeyBox.Clear();
+        SaveResult.Text = "Tala restarts to apply the changes.";
     }
 }
