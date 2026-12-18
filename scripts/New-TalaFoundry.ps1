@@ -19,7 +19,7 @@ Costs: the Foundry resource itself is free, you pay per use (audio minutes for S
 
 .EXAMPLE
 .\scripts\New-TalaFoundry.ps1
-.\scripts\New-TalaFoundry.ps1 -Name my-tala -Location westeurope
+.\scripts\New-TalaFoundry.ps1 -Name my-tala -Location westeurope -DeploymentType DataZoneStandard
 #>
 param(
     [string]$Subscription,
@@ -30,14 +30,14 @@ param(
     [string]$Location = "swedencentral",
     [string]$Model = "gpt-6-luna",
     [string]$DeploymentName,
+    # GlobalStandard is cheaper but may run inference outside the region; DataZoneStandard keeps it in the EU data zone.
+    [ValidateSet("GlobalStandard", "DataZoneStandard", "Standard")]
+    [string]$DeploymentType = "GlobalStandard",
     # In thousands of tokens per minute. Dictation needs very little.
     [int]$Capacity = 50
 )
 
 $ErrorActionPreference = "Stop"
-
-# Global deployment: the cheapest type, available for most models; inference may run in any Azure region.
-$DeploymentType = "GlobalStandard"
 
 # az is a native command: a failure does not throw, so check the exit code and parse JSON output here.
 function Invoke-Az {
