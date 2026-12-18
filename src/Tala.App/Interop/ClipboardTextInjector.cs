@@ -20,7 +20,7 @@ public sealed class ClipboardTextInjector(Dispatcher dispatcher, bool keepText, 
     /// Returns right after Ctrl+V; restoring the clipboard finishes in the background. Otherwise waiting for the restore
     /// would delay the Done state and skew total_latency_ms.
     /// </summary>
-    public async Task InjectAsync(string text, CancellationToken ct)
+    public async Task<InjectionResult> InjectAsync(string text, CancellationToken ct)
     {
         // The previous restore must finish, otherwise the last dictation would be saved as the backup.
         await _pendingRestore;
@@ -37,6 +37,8 @@ public sealed class ClipboardTextInjector(Dispatcher dispatcher, bool keepText, 
 
         if (backup is not null)
             _pendingRestore = RestoreAsync(backup);
+
+        return InjectionResult.Pasted;
     }
 
     private async Task RestoreAsync(string backup)

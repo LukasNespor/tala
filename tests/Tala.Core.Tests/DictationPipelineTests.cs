@@ -1,3 +1,4 @@
+using Tala.Core.Abstractions;
 using Tala.Core.Model;
 using Tala.Core.Pipeline;
 using Tala.Core.Settings;
@@ -94,6 +95,25 @@ public class DictationPipelineTests
         var s = Assert.Single(_stats.Saved);
         Assert.Equal(SessionStatus.Ok, s.Status);
         Assert.Contains("503", s.Error);
+    }
+
+    [Theory]
+    [InlineData(InjectionResult.Pasted, null)]
+    [InlineData(InjectionResult.CopiedToClipboard, "Copied to the clipboard")]
+    public async Task Done_detail_reports_how_text_was_delivered(InjectionResult result, string? expected)
+    {
+        _injector.Result = result;
+        var pipeline = Create(new FakeStt("ano"));
+        var done = new List<string?>();
+        pipeline.StateChanged += (_, e) => { if (e.State == DictationState.Done) done.Add(e.Detail); };
+
+        pipeline.BeginRecording();
+        _audio.Emit([1]);
+        _time.Advance(TimeSpan.FromSeconds(1));
+        await pipeline.EndRecordingAsync();
+
+        Assert.Equal(new[] { expected }, done);
+        Assert.Equal(SessionStatus.Ok, Assert.Single(_stats.Saved).Status);
     }
 
     [Fact]

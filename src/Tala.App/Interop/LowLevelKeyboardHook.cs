@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Tala.Core.Abstractions;
 using Tala.Core.Input;
 using static Tala.App.Interop.NativeMethods;
 
@@ -6,12 +7,13 @@ namespace Tala.App.Interop;
 
 /// <summary>
 /// Global push-to-talk hook (WH_KEYBOARD_LL) for a key chord, e.g. Ctrl+Alt.
-/// The chord logic is in <see cref="HotkeyChord"/>; the hook only filters and forwards key events.
+/// The chord logic is in <see cref="HotkeyChord"/>; the hook only filters key events, maps virtual-key codes
+/// to <see cref="Key"/> (<see cref="WindowsKeyMap"/>) and forwards them.
 /// Must be created on a thread with a message loop (the WPF UI thread).
 /// The callback must be fast: Windows silently removes the hook if it exceeds LowLevelHooksTimeout.
 /// So events are only forwarded and the work happens elsewhere.
 /// </summary>
-public sealed class LowLevelKeyboardHook : IDisposable
+public sealed class LowLevelKeyboardHook : IHotkeySource
 {
     private readonly HotkeyChord _chord;
     private readonly bool _suppress;
@@ -47,12 +49,12 @@ public sealed class LowLevelKeyboardHook : IDisposable
         if (data.vkCode == VK_LCONTROL && data.scanCode == ALTGR_FAKE_LCONTROL_SCANCODE)
             return CallNextHookEx(_hook, nCode, wParam, lParam);
 
-        var vk = (int)data.vkCode;
+        var key = WindowsKeyMap.ToKey((int)data.vkCode);
         var msg = (int)wParam;
         var transition = msg switch
         {
-            WM_KEYDOWN or WM_SYSKEYDOWN => _chord.KeyDown(vk, IsPhysicallyDown),
-            WM_KEYUP or WM_SYSKEYUP => _chord.KeyUp(vk),
+            WM_KEYDOWN or WM_SYSKEYDOWN => _chord.KeyDown(key, IsPhysicallyDown),
+            WM_KEYUP or WM_SYSKEYUP => _chord.KeyUp(key),
             _ => HotkeyTransition.None,
         };
 
@@ -61,10 +63,11 @@ public sealed class LowLevelKeyboardHook : IDisposable
         else if (transition == HotkeyTransition.Released)
             Released?.Invoke(this, EventArgs.Empty);
 
-        return _suppress && _chord.IsChordKey(vk) ? 1 : CallNextHookEx(_hook, nCode, wParam, lParam);
+        return _suppress && _chord.IsChordKey(key) ? 1 : CallNextHookEx(_hook, nCode, wParam, lParam);
     }
 
-    private static bool IsPhysicallyDown(int vk) => (GetAsyncKeyState(vk) & 0x8000) != 0;
+    private static bool IsPhysicallyDown(Key key) =>
+        WindowsKeyMap.ToVirtualKey(key) is var vk and not 0 && (GetAsyncKeyState(vk) & 0x8000) != 0;
 
     public void Dispose()
     {

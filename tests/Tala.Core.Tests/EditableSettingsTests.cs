@@ -12,6 +12,7 @@ public sealed class EditableSettingsTests : IDisposable
 
     private sealed class PrefixProtector : ISecretProtector
     {
+        public string Scheme => "test";
         public string Protect(string plainText) => "enc-" + plainText;
         public string Unprotect(string protectedText) => protectedText["enc-".Length..];
     }
@@ -27,8 +28,8 @@ public sealed class EditableSettingsTests : IDisposable
 
         var loaded = SettingsStore.Load(_path);
         Assert.Equal("https://x.openai.azure.com", loaded.AzureOpenAi.Endpoint);
-        Assert.Equal("dpapi:enc-secret", loaded.AzureOpenAi.ApiKey);
-        Assert.Equal("dpapi:enc-secret", loaded.AzureSpeech.Key);
+        Assert.Equal("test:enc-secret", loaded.AzureOpenAi.ApiKey);
+        Assert.Equal("test:enc-secret", loaded.AzureSpeech.Key);
         Assert.Equal(["Dataverse", "Entra ID"], loaded.AzureSpeech.PhraseList);
         Assert.Equal(["Ctrl", "Win"], loaded.Hotkey.Keys);
         Assert.Equal(7, loaded.Correction.MinWords);

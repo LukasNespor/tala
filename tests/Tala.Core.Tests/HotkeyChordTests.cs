@@ -5,7 +5,7 @@ namespace Tala.Core.Tests;
 
 public class HotkeyChordTests
 {
-    private const int LCtrl = 0xA2, RCtrl = 0xA3, LAlt = 0xA4, RAlt = 0xA5, T = 0x54, Del = 0x2E;
+    private const Key LCtrl = Key.LeftCtrl, RCtrl = Key.RightCtrl, LAlt = Key.LeftAlt, RAlt = Key.RightAlt, T = Key.Other, Del = Key.Other;
 
     private static HotkeyChord CtrlAlt() => HotkeyChord.Parse(["Ctrl", "Alt"]);
 
@@ -14,7 +14,7 @@ public class HotkeyChordTests
     [InlineData(LAlt, LCtrl)]
     [InlineData(RCtrl, RAlt)]
     [InlineData(LCtrl, RAlt)]
-    public void Ctrl_alt_in_any_order_and_side_presses(int first, int second)
+    public void Ctrl_alt_in_any_order_and_side_presses(Key first, Key second)
     {
         var chord = CtrlAlt();
         Assert.Equal(HotkeyTransition.None, chord.KeyDown(first));
@@ -76,7 +76,7 @@ public class HotkeyChordTests
     public void Missed_key_up_is_pruned_by_physical_state()
     {
         var chord = CtrlAlt();
-        var physical = new HashSet<int>();
+        var physical = new HashSet<Key>();
 
         // Ctrl+Alt+Del: the secure desktop gets the key releases, the hook does not see them.
         physical.Add(LCtrl);
@@ -104,19 +104,23 @@ public class HotkeyChordTests
     }
 
     [Theory]
-    [InlineData("F13", 0x7C)]
-    [InlineData("f1", 0x70)]
-    [InlineData("0xA3", 0xA3)]
-    [InlineData("163", 0xA3)]
-    public void Parses_function_keys_and_codes(string key, int vk)
+    [InlineData("F13", Key.F13)]
+    [InlineData("f1", Key.F1)]
+    [InlineData("F24", Key.F24)]
+    [InlineData("Apps", Key.Menu)]
+    [InlineData("RWin", Key.RightMeta)]
+    [InlineData("LMeta", Key.LeftMeta)]
+    public void Parses_named_and_function_keys(string name, Key key)
     {
-        var chord = HotkeyChord.Parse([key]);
-        Assert.Equal(HotkeyTransition.Pressed, chord.KeyDown(vk));
+        var chord = HotkeyChord.Parse([name]);
+        Assert.Equal(HotkeyTransition.Pressed, chord.KeyDown(key));
     }
 
     [Theory]
     [InlineData("Ctrl", "Hyper")]
     [InlineData("F25")]
+    [InlineData("163")]
+    [InlineData("0xA3")]
     [InlineData(" ")]
     public void Rejects_unknown_or_empty_keys(params string[] keys) =>
         Assert.Throws<FormatException>(() => HotkeyChord.Parse(keys));

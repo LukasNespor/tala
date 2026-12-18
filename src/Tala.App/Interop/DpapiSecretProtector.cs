@@ -13,6 +13,8 @@ public sealed class DpapiSecretProtector : ISecretProtector
 {
     private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("Tala.Settings.v1");
 
+    public string Scheme => "dpapi";
+
     public string Protect(string plainText) =>
         Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(plainText), Entropy, DataProtectionScope.CurrentUser));
 

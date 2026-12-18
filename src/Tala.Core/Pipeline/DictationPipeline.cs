@@ -172,8 +172,14 @@ public sealed class DictationPipeline : IDisposable
                 }
 
                 var toInject = _settings.Injection.AppendTrailingSpace ? final + " " : final;
-                await _injector.InjectAsync(toInject, ct);
-                Raise(DictationState.Done, error is null ? null : "Pasted without correction");
+                var injection = await _injector.InjectAsync(toInject, ct);
+                Raise(DictationState.Done, (injection, error is null) switch
+                {
+                    (InjectionResult.Pasted, true) => null,
+                    (InjectionResult.Pasted, false) => "Pasted without correction",
+                    (_, true) => "Copied to the clipboard",
+                    (_, false) => "Copied to the clipboard without correction",
+                });
             }
         }
         catch (Exception ex)
