@@ -1,15 +1,5 @@
-* text=auto eol=lf
+* text=auto
 
-*.py    text eol=lf
-*.txt   text eol=lf
-*.md    text eol=lf
-*.toml  text eol=lf
-*.cfg   text eol=lf
-*.ini   text eol=lf
-*.bat   text eol=crlf
-*.cmd   text eol=crlf
-
-*.png   binary
-*.jpg   binary
 *.ico   binary
+*.png   binary
 *.db    binary

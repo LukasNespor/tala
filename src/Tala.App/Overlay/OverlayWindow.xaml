@@ -1,0 +1,44 @@
+<Window x:Class="Tala.App.Overlay.OverlayWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Tala overlay"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        Focusable="False"
+        ResizeMode="NoResize">
+
+    <!--
+        Okno má pevnou velikost nejširšího stavu (nastavuje se v kódu), aby se při změně stavu neměnila jeho
+        velikost ani pozice. Průhledné okolí bubliny propouští kliky do okna pod ním.
+    -->
+    <Border x:Name="Pill"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            Background="#D91E1E1E"
+            BorderBrush="#33FFFFFF"
+            BorderThickness="1">
+        <StackPanel x:Name="Inner" Orientation="Horizontal" VerticalAlignment="Center">
+            <Ellipse x:Name="Dot" Width="10" Height="10" Fill="#9E9E9E" VerticalAlignment="Center"/>
+
+            <Border x:Name="LevelTrack"
+                    Width="44" Height="4" Margin="8,0,0,0"
+                    CornerRadius="2" Background="#33FFFFFF"
+                    VerticalAlignment="Center"
+                    Visibility="Collapsed">
+                <Border x:Name="LevelBar" HorizontalAlignment="Left" Width="0" CornerRadius="2" Background="#E5484D"/>
+            </Border>
+
+            <TextBlock x:Name="Label"
+                       Margin="8,0,0,0"
+                       Foreground="White"
+                       FontSize="12"
+                       TextTrimming="CharacterEllipsis"
+                       VerticalAlignment="Center"
+                       Visibility="Collapsed"/>
+        </StackPanel>
+    </Border>
+</Window>

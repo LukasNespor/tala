@@ -1,0 +1,92 @@
+using Tala.Core.Abstractions;
+using Tala.Core.Settings;
+using Xunit;
+
+namespace Tala.Core.Tests;
+
+public sealed class EditableSettingsTests : IDisposable
+{
+    private readonly string _path = Path.Combine(Path.GetTempPath(), $"tala-editable-{Guid.NewGuid():N}.json");
+
+    public void Dispose() => File.Delete(_path);
+
+    private sealed class PrefixProtector : ISecretProtector
+    {
+        public string Protect(string plainText) => "enc-" + plainText;
+        public string Unprotect(string protectedText) => protectedText["enc-".Length..];
+    }
+
+    [Fact]
+    public void Save_writes_values_and_keeps_rest_of_file()
+    {
+        File.WriteAllText(_path, """{ "Correction": { "MinWords": 7 }, "AzureSpeech": { "Language": "en-US" } }""");
+        var edited = new EditableSettings("https://x.openai.azure.com/", "secret", "swedencentral",
+            ["Dataverse", "Entra ID"], ["Ctrl", "Win"], false);
+
+        edited.Save(new PrefixProtector(), _path);
+
+        var loaded = SettingsStore.Load(_path);
+        Assert.Equal("https://x.openai.azure.com", loaded.AzureOpenAi.Endpoint);
+        Assert.Equal("dpapi:enc-secret", loaded.AzureOpenAi.ApiKey);
+        Assert.Equal("dpapi:enc-secret", loaded.AzureSpeech.Key);
+        Assert.Equal(["Dataverse", "Entra ID"], loaded.AzureSpeech.PhraseList);
+        Assert.Equal(["Ctrl", "Win"], loaded.Hotkey.Keys);
+        Assert.Equal(7, loaded.Correction.MinWords);
+        Assert.Equal("en-US", loaded.AzureSpeech.Language);
+
+        SettingsStore.UnprotectSecrets(loaded, new PrefixProtector(), _path);
+        Assert.Equal("secret", loaded.AzureSpeech.Key);
+        Assert.Empty(EditableSettings.MissingForDictation(loaded));
+    }
+
+    [Fact]
+    public void Empty_key_keeps_stored_key()
+    {
+        File.WriteAllText(_path, """{ "AzureOpenAi": { "ApiKey": "dpapi:enc-old" }, "AzureSpeech": { "Key": "dpapi:enc-old" } }""");
+
+        new EditableSettings("https://x.openai.azure.com", null, "swedencentral", [], ["Ctrl", "Alt"], false)
+            .Save(new PrefixProtector(), _path);
+
+        Assert.Equal("dpapi:enc-old", SettingsStore.Load(_path).AzureOpenAi.ApiKey);
+    }
+
+    [Fact]
+    public void Validate_reports_bad_values()
+    {
+        var bad = new EditableSettings("http://x", null, "sweden central", [], ["Ctrl", "Nesmysl"], false);
+        Assert.Equal(3, bad.Validate().Count);
+
+        var good = new EditableSettings("https://x.openai.azure.com", null, "swedencentral", [], ["RCtrl"], true);
+        Assert.Empty(good.Validate());
+    }
+
+    [Fact]
+    public void Fresh_settings_report_missing_key_and_endpoint()
+    {
+        var missing = EditableSettings.MissingForDictation(new TalaSettings());
+        Assert.Contains("Chybí API klíč.", missing);
+        Assert.Contains("Chybí endpoint Azure OpenAI.", missing);
+    }
+
+    [Theory]
+    [InlineData("Logic Apps\nDataverse\n\n dataverse ", new[] { "Logic Apps", "Dataverse" })]
+    [InlineData("Azure, Entra ID; Power Platform", new[] { "Azure", "Entra ID", "Power Platform" })]
+    public void Terms_are_split_trimmed_and_deduplicated(string text, string[] expected) =>
+        Assert.Equal(expected, EditableSettings.ParseTerms(text));
+
+    [Fact]
+    public void Hotkey_text_round_trips()
+    {
+        Assert.Equal(["Ctrl", "Alt"], EditableSettings.ParseHotkey(" Ctrl +Alt "));
+        Assert.Equal("Ctrl + Alt", EditableSettings.FormatHotkey(["Ctrl", "Alt"]));
+    }
+
+    [Fact]
+    public void Terms_are_appended_to_correction_prompt()
+    {
+        Assert.Equal("P", DefaultPrompts.WithTerms("P", [" ", ""]));
+
+        var prompt = DefaultPrompts.WithTerms("P\n", ["Dataverse", " Entra ID "]);
+        Assert.StartsWith("P\n\nOdborné termíny uživatele: Dataverse, Entra ID.", prompt);
+    }
+}

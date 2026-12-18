@@ -1,0 +1,123 @@
+using Tala.Core.Input;
+using Xunit;
+
+namespace Tala.Core.Tests;
+
+public class HotkeyChordTests
+{
+    private const int LCtrl = 0xA2, RCtrl = 0xA3, LAlt = 0xA4, RAlt = 0xA5, T = 0x54, Del = 0x2E;
+
+    private static HotkeyChord CtrlAlt() => HotkeyChord.Parse(["Ctrl", "Alt"]);
+
+    [Theory]
+    [InlineData(LCtrl, LAlt)]
+    [InlineData(LAlt, LCtrl)]
+    [InlineData(RCtrl, RAlt)]
+    [InlineData(LCtrl, RAlt)]
+    public void Ctrl_alt_in_any_order_and_side_presses(int first, int second)
+    {
+        var chord = CtrlAlt();
+        Assert.Equal(HotkeyTransition.None, chord.KeyDown(first));
+        Assert.Equal(HotkeyTransition.Pressed, chord.KeyDown(second));
+    }
+
+    [Fact]
+    public void Releasing_either_key_releases_once()
+    {
+        var chord = CtrlAlt();
+        chord.KeyDown(LCtrl);
+        chord.KeyDown(LAlt);
+
+        Assert.Equal(HotkeyTransition.Released, chord.KeyUp(LAlt));
+        Assert.Equal(HotkeyTransition.None, chord.KeyUp(LCtrl));
+    }
+
+    [Fact]
+    public void Auto_repeat_does_not_press_again()
+    {
+        var chord = CtrlAlt();
+        chord.KeyDown(LCtrl);
+        chord.KeyDown(LAlt);
+
+        Assert.Equal(HotkeyTransition.None, chord.KeyDown(LCtrl));
+        Assert.Equal(HotkeyTransition.None, chord.KeyDown(LAlt));
+        Assert.True(chord.IsActive);
+    }
+
+    [Fact]
+    public void Other_key_during_chord_releases_and_blocks_until_chord_is_released()
+    {
+        var chord = CtrlAlt();
+        chord.KeyDown(LCtrl);
+        chord.KeyDown(LAlt);
+
+        // Ctrl+Alt+T: zkratka, ne diktát.
+        Assert.Equal(HotkeyTransition.Released, chord.KeyDown(T));
+        chord.KeyUp(T);
+
+        // Auto-repeat držených modifikátorů nesmí nahrávání spustit znovu.
+        Assert.Equal(HotkeyTransition.None, chord.KeyDown(LCtrl));
+
+        chord.KeyUp(LAlt);
+        chord.KeyUp(LCtrl);
+        chord.KeyDown(LCtrl);
+        Assert.Equal(HotkeyTransition.Pressed, chord.KeyDown(LAlt));
+    }
+
+    [Fact]
+    public void Other_key_alone_does_nothing()
+    {
+        var chord = CtrlAlt();
+        Assert.Equal(HotkeyTransition.None, chord.KeyDown(T));
+        Assert.Equal(HotkeyTransition.None, chord.KeyUp(T));
+    }
+
+    [Fact]
+    public void Missed_key_up_is_pruned_by_physical_state()
+    {
+        var chord = CtrlAlt();
+        var physical = new HashSet<int>();
+
+        // Ctrl+Alt+Del: puštění kláves zachytí zabezpečená plocha, hook je nevidí.
+        physical.Add(LCtrl);
+        chord.KeyDown(LCtrl, physical.Contains);
+        physical.Add(LAlt);
+        chord.KeyDown(LAlt, physical.Contains);
+        Assert.Equal(HotkeyTransition.Released, chord.KeyDown(Del, physical.Contains));
+        physical.Clear();
+
+        // Po návratu: samotný Ctrl nesmí kombinaci spustit kvůli "visícímu" Altu.
+        physical.Add(LCtrl);
+        Assert.Equal(HotkeyTransition.None, chord.KeyDown(LCtrl, physical.Contains));
+        physical.Add(LAlt);
+        Assert.Equal(HotkeyTransition.Pressed, chord.KeyDown(LAlt, physical.Contains));
+    }
+
+    [Fact]
+    public void Single_key_chord()
+    {
+        var chord = HotkeyChord.Parse(["RCtrl"]);
+        Assert.True(chord.IsSingleKey);
+        Assert.Equal(HotkeyTransition.None, chord.KeyDown(LCtrl));
+        Assert.Equal(HotkeyTransition.Pressed, chord.KeyDown(RCtrl));
+        Assert.Equal(HotkeyTransition.Released, chord.KeyUp(RCtrl));
+    }
+
+    [Theory]
+    [InlineData("F13", 0x7C)]
+    [InlineData("f1", 0x70)]
+    [InlineData("0xA3", 0xA3)]
+    [InlineData("163", 0xA3)]
+    public void Parses_function_keys_and_codes(string key, int vk)
+    {
+        var chord = HotkeyChord.Parse([key]);
+        Assert.Equal(HotkeyTransition.Pressed, chord.KeyDown(vk));
+    }
+
+    [Theory]
+    [InlineData("Ctrl", "Hyper")]
+    [InlineData("F25")]
+    [InlineData(" ")]
+    public void Rejects_unknown_or_empty_keys(params string[] keys) =>
+        Assert.Throws<FormatException>(() => HotkeyChord.Parse(keys));
+}

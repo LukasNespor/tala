@@ -1,19 +1,5 @@
-.venv/
-.env
-__pycache__/
-*.py[cod]
-.pytest_cache
-settings.json
-
-# PyInstaller output
-build/
-dist/
-*.spec
-
-# Runtime artifacts
-dictations.db
-*.wav
-
-# Editor
-.vscode/
-.idea/
+bin/
+obj/
+.vs/
+*.user
+TestResults/

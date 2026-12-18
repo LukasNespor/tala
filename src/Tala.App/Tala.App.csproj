@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Generuje scripts/New-TalaIcon.ps1, motiv z tray ikony Python verze. -->
+    <ApplicationIcon>Assets\tala.ico</ApplicationIcon>
+    <AssemblyName>Tala</AssemblyName>
+    <RootNamespace>Tala.App</RootNamespace>
+    <!-- Speech SDK má nativní knihovny per architektura. -->
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="NAudio.WinMM" Version="2.2.1" />
+    <PackageReference Include="H.NotifyIcon.Wpf" Version="2.*" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\tala.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Tala.Core\Tala.Core.csproj" />
+  </ItemGroup>
+
+</Project>
