@@ -5,6 +5,7 @@ using H.NotifyIcon;
 using Tala.App.Audio;
 using Tala.App.Interop;
 using Tala.App.Overlay;
+using Tala.App.Theme;
 using Tala.Core.Abstractions;
 using Tala.Core.Input;
 using Tala.Core.Model;
@@ -44,6 +45,8 @@ public partial class App : Application
             Shutdown();
             return;
         }
+
+        ThemeManager.Initialize(this);
 
         DispatcherUnhandledException += (_, args) =>
         {
@@ -228,6 +231,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        ThemeManager.Shutdown();
         _hook?.Dispose();
         _pipeline?.Dispose();
         _audio?.Dispose();
