@@ -2,7 +2,7 @@
 
 Push-to-talk dictation for Windows: hold keys → record → transcribe with Azure Speech → optional LLM correction → paste into the active window. A .NET rewrite of an earlier Python version (history before commit `9662928`, reference only).
 
-Architecture, settings and known limitations are in `README.md`. This file records the decisions that are easy to break and the verified state.
+Usage, settings and architecture are in `docs/` (`usage.md`, `configuration.md`, `development.md`); `README.md` is the short entry point. This file records the decisions that are easy to break and the verified state.
 
 ## Decisions (do not change without a reason)
 
