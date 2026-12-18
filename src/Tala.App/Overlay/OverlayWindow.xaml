@@ -16,7 +16,8 @@
     <!--
         A dark pill with a soft shadow, the same in the light and dark theme because it floats over any app.
         The window has the fixed size of the widest state plus room for the shadow (set in code), so its size and position
-        do not change with the state. The transparent area around the pill passes clicks to the window below.
+        do not change with the state. The pill is as wide as its content and centered in the window.
+        The transparent area around the pill passes clicks to the window below.
     -->
     <Border x:Name="Pill"
             HorizontalAlignment="Center"

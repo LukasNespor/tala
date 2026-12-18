@@ -28,7 +28,7 @@ public partial class OverlayWindow : Window
 
     private const int DragThresholdPx = 3;
 
-    // Sizes in DIP. Without content the overlay is a circle with a dot, with content a fixed-width pill.
+    // Sizes in DIP. Without content the overlay is a circle with a dot, with content a pill as wide as its content.
     private const double PillHeight = 36;
     private const double PaddingLeft = 10;
     private const double PaddingRight = 16;
@@ -45,10 +45,10 @@ public partial class OverlayWindow : Window
     private const double BarMinHeight = 3;
     private const double BarMaxHeight = 18;
 
-    /// <summary>Texts the overlay shows. The pill width is computed from the longest; longer errors are trimmed.</summary>
+    /// <summary>Texts the overlay shows. The window width is computed from the longest; longer errors are trimmed.</summary>
     private static readonly string[] KnownLabels = ["Transcribing…", "Correcting…", "Nothing recognized", "Pasted without correction", "Copied to the clipboard", "Error"];
 
-    private readonly double _expandedWidth;
+    private readonly double _maxPillWidth;
 
     private readonly DispatcherTimer _revertTimer;
     private readonly DispatcherTimer _elapsedTimer;
@@ -86,15 +86,16 @@ public partial class OverlayWindow : Window
             });
         }
 
-        // The label, or the level meter with the time, sits next to the indicator; the wider of them sets the pill width.
+        // The window is as wide as the widest state, so it never moves or resizes. The pill inside is only as wide as its
+        // content and stays centered; the label is limited to the room the window has, longer errors are trimmed.
         var levelWidth = BarCount * BarWidth + (BarCount - 1) * BarGap + Elapsed.Margin.Left + MeasureText("0:00", Elapsed) + TextSlack;
         var contentWidth = Math.Max(levelWidth, KnownLabels.Max(t => MeasureText(t, Label)) + TextSlack);
-        Label.Width = contentWidth;
-        _expandedWidth = Math.Ceiling(2 * Pill.BorderThickness.Left + PaddingLeft + PaddingRight + IndicatorAndGap + contentWidth);
+        Label.MaxWidth = contentWidth;
+        _maxPillWidth = Math.Ceiling(2 * Pill.BorderThickness.Left + PaddingLeft + PaddingRight + IndicatorAndGap + contentWidth);
         Label.RenderTransform = new TranslateTransform(0, -OpticalCenterOffset());
 
         // Fixed window size = the widest state plus the shadow. The window never grows or shrinks; only the pill inside changes.
-        Width = _expandedWidth + 2 * ShadowMargin;
+        Width = _maxPillWidth + 2 * ShadowMargin;
         Height = PillHeight + 2 * ShadowMargin;
         Pill.Height = PillHeight;
         Pill.CornerRadius = new CornerRadius(PillHeight / 2);
@@ -261,13 +262,16 @@ public partial class OverlayWindow : Window
         ApplyShape();
     }
 
-    /// <summary>Without content a circle with a dot in the middle, with content a fixed-width pill with the indicator on the left.</summary>
+    /// <summary>
+    /// Without content a circle with a dot in the middle, with content a pill as wide as the indicator and text.
+    /// The pill is centered in the window, so it grows and shrinks around the same center.
+    /// </summary>
     private void ApplyShape()
     {
         var hasContent = Level.Visibility == Visibility.Visible || Label.Visibility == Visibility.Visible;
-        Pill.Width = hasContent ? _expandedWidth : PillHeight;
+        Pill.Width = hasContent ? double.NaN : PillHeight;
         Pill.Padding = hasContent ? new Thickness(PaddingLeft, 0, PaddingRight, 0) : new Thickness(0);
-        Inner.HorizontalAlignment = hasContent ? HorizontalAlignment.Left : HorizontalAlignment.Center;
+        Inner.HorizontalAlignment = HorizontalAlignment.Center;
     }
 
     private void ShowDot(Brush fill)
