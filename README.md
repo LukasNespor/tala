@@ -1,19 +1,19 @@
 # Tala (Windows)
 
-Push-to-talk diktování: drž Ctrl+Alt, mluv, pusť. Přepis jde přes Azure (Speech nebo OpenAI), volitelně ho vyčistí LLM a vloží se do aktivního okna.
+Push-to-talk dictation: hold Ctrl+Alt, speak, release. Azure Speech transcribes the audio, an LLM optionally cleans it up, and the text is pasted into the active window.
 
-## Struktura
+## Structure
 
 ```
-src/Tala.Core      net10.0, bez UI: pipeline, rozhraní, poskytovatelé Azure, SQLite statistiky
-src/Tala.App       net10.0-windows, WPF: keyboard hook, overlay, tray, hlavní okno (přehled, historie, diagnostika, nastavení), NAudio, vkládání textu
-tools/Tala.Bench   konzole: porovnání korekčních modelů na přepisech uložených ve stats.db
-tests/Tala.Core.Tests  xUnit testy pipeline s fake implementacemi
+src/Tala.Core          net10.0, no UI: pipeline, interfaces, Azure providers, SQLite statistics
+src/Tala.App           net10.0-windows, WPF: keyboard hook, overlay, tray, main window (overview, history, diagnostics, settings), NAudio, text injection
+tools/Tala.Bench       console: compares correction models on transcripts stored in stats.db
+tests/Tala.Core.Tests  xUnit tests of the pipeline with fake implementations
 ```
 
-Tok: `LowLevelKeyboardHook` → `DictationPipeline.BeginRecording` → audio teče do `ITranscriptionSession` už během držení → `EndRecordingAsync` → `ITextCorrector` → `ITextInjector` → `IStatsRepository`.
+Flow: `LowLevelKeyboardHook` → `DictationPipeline.BeginRecording` → audio streams into `ITranscriptionSession` while the keys are held → `EndRecordingAsync` → `ITextCorrector` → `ITextInjector` → `IStatsRepository`.
 
-## Build a spuštění
+## Build and run
 
 ```powershell
 dotnet build
@@ -21,21 +21,21 @@ dotnet test
 dotnet run --project src/Tala.App
 ```
 
-První spuštění vytvoří `%AppData%\Tala\settings.json` s výchozími hodnotami a otevře záložku Nastavení, kde se vyplní endpoint a API klíč. Tlačítko „Uložit a restartovat“ nastavení zapíše a aplikaci restartuje. Ostatní změny v `settings.json` se projeví po restartu.
+The first start creates an empty `%AppData%\Tala\settings.json` and opens the Settings tab, where you enter the endpoint and API key. The "Save and restart" button writes the settings and restarts the app. Other changes to `settings.json` take effect after a restart.
 
-## Instalace a aktualizace
+## Install and update
 
 ```powershell
 .\scripts\Install-Tala.ps1
 ```
 
-Sestaví Release do dočasné složky, ukončí běžící Talu (i vývojovou z `dotnet run`), nahradí obsah `%LocalAppData%\Programs\Tala`, vytvoří zástupce v nabídce Start, zapíše spouštění po přihlášení (`HKCU\...\CurrentVersion\Run`, hodnota `Tala`) a nainstalovanou verzi spustí. Stejný příkaz slouží k aktualizaci. Když build selže, nainstalovaná verze zůstane beze změny. Nepotřebuje práva správce.
+Builds Release into a temporary folder, stops a running Tala (including a development instance from `dotnet run`), replaces the contents of `%LocalAppData%\Programs\Tala`, creates a Start menu shortcut, registers start at sign-in (`HKCU\...\CurrentVersion\Run`, value `Tala`) and starts the installed version. The same command updates an existing installation. If the build fails, the installed version stays unchanged. No administrator rights are needed.
 
-Přepínače: `-NoAutostart` (spouštění po přihlášení vypne), `-NoStart`, `-Uninstall` (odebere program, zástupce i autostart). `%AppData%\Tala` (nastavení, statistiky) skript nemění.
+Switches: `-NoAutostart` (turns off start at sign-in), `-NoStart`, `-Uninstall` (removes the program, shortcut and autostart). The script never touches `%AppData%\Tala` (settings, statistics).
 
-## Nastavení (`%AppData%\Tala\settings.json`)
+## Settings (`%AppData%\Tala\settings.json`)
 
-Endpoint, API klíč, region, odborné termíny a zkratka se nastavují v aplikaci. Soubor obsahuje jen hodnoty odlišné od výchozích. Zbytek se dá doplnit ručně, výchozí hodnoty jsou:
+Endpoint, API key, region, domain terms and the hotkey are set in the app. The file contains only values that differ from the defaults. Everything else can be added by hand; the defaults are:
 
 ```json
 {
@@ -45,56 +45,59 @@ Endpoint, API klíč, region, odborné termíny a zkratka se nastavují v aplika
   "AzureSpeech": { "Region": "swedencentral", "Key": "...", "Language": "cs-CZ", "PhraseList": [] },
   "AzureOpenAi": { "Endpoint": "https://<resource>.openai.azure.com", "ApiKey": "..." },
   "Correction": { "Enabled": true, "Deployment": "gpt-6-luna", "ReasoningEffort": "none", "MinWords": 3 },
-  "Injection": { "ClipboardRestoreDelayMs": 250, "AppendTrailingSpace": true },
+  "Injection": { "KeepTextInClipboard": true, "ClipboardRestoreDelayMs": 250, "AppendTrailingSpace": true },
   "Stats": { "StoreText": false, "TypingWpm": 40 },
   "Pricing": { "Currency": "$", "TranscriptionPerAudioHour": 1.00, "CorrectionInputPerMillionTokens": 0.10, "CorrectionOutputPerMillionTokens": 0.50 }
 }
 ```
 
-- `AzureSpeech.Key`: stačí klíč z Foundry (AIServices) a jeho region, samostatný Speech resource není potřeba. Vyplňuje se v aplikaci (Nastavení) a ukládá zašifrovaný (DPAPI).
-- `Hotkey.Keys`: klávesy držené současně, výchozí Ctrl+Alt (strana nerozhoduje, pořadí také ne). Názvy: `Ctrl`, `Alt`, `Shift`, `Win` (konkrétní strana `LCtrl`, `RAlt`...), `F1` až `F24`, `Space`, `CapsLock`, `ScrollLock`, `Pause`, `Insert`, `Apps`, nebo virtual-key kód (`163`, `0xA3`): https://learn.microsoft.com/windows/win32/inputdev/virtual-key-codes. Jiná klávesa stisknutá během držení (Ctrl+Alt+T) nahrávání ukončí, aby šly dál používat zkratky. AltGr (pravý Alt na české klávesnici) kombinaci nespustí. `Suppress` platí jen pro jednu klávesu.
-- `Pricing`: ceník pro odhad nákladů v Přehledu. Výchozí hodnoty odpovídají veřejnému ceníku Azure k 2026-12-18 (Azure Speech real-time Standard, GPT-6 Luna Global, krátký kontext). Pro Data Zone nebo jinou měnu je uprav.
-- `ReasoningEffort`: GPT-6 Luna přijímá `none`, `low`, `medium`, `high`, `xhigh` (`minimal` vrátí HTTP 400). `null` = parametr se neposílá.
+- `AzureSpeech.Key`: the key of an Azure AI Foundry (AIServices) resource and its region are enough, no separate Speech resource is needed. The same key is used for Azure OpenAI. It is entered in the app and stored encrypted (DPAPI).
+- `AzureSpeech.PhraseList`: domain terms (product names, abbreviations) that recognition should prefer. Correction receives them too.
+- `Hotkey.Keys`: keys held together, default Ctrl+Alt (side and order do not matter). Names: `Ctrl`, `Alt`, `Shift`, `Win` (a specific side as `LCtrl`, `RAlt`...), `F1` to `F24`, `Space`, `CapsLock`, `ScrollLock`, `Pause`, `Insert`, `Apps`, or a virtual-key code (`163`, `0xA3`): https://learn.microsoft.com/windows/win32/inputdev/virtual-key-codes. Pressing another key while holding (Ctrl+Alt+T) ends the recording, so shortcuts keep working. AltGr (right Alt on Czech and other layouts) does not trigger the chord. `Suppress` applies to a single key only.
+- `Injection.KeepTextInClipboard`: the dictated text stays in the clipboard after pasting, so it can be pasted again with Ctrl+V when the focus was not in a text field. `false` restores the original clipboard text after `ClipboardRestoreDelayMs`.
+- `Pricing`: price list for the cost estimates in the overview. The defaults match the public Azure price list as of 2026-12-18 (Azure Speech real-time Standard, GPT-6 Luna Global, short context). Adjust them for Data Zone deployments or another currency.
+- `ReasoningEffort`: GPT-6 Luna accepts `none`, `low`, `medium`, `high`, `xhigh` (`minimal` returns HTTP 400). `null` means the parameter is not sent.
 
-## Porovnání korekčních modelů
+## Comparing correction models
 
-`tools/Tala.Bench` pošle surové přepisy ze `stats.db` (vyžaduje `Stats.StoreText: true`) do několika deploymentů a změří latenci. Endpoint, klíč a prompt bere ze `settings.json`.
+`tools/Tala.Bench` sends transcripts from `stats.db` (requires `Stats.StoreText: true`) to one or more deployments and measures latency. It takes the endpoint, key and prompt from `settings.json`.
 
 ```powershell
 dotnet run --project tools/Tala.Bench -- --models gpt-6-luna:none,gpt-6-luna:low --runs 3 --last 10 --out bench.md
 ```
 
-Report obsahuje přepisy i výstupy modelů, proto ho neukládej do repozitáře.
+The report contains transcripts and model outputs, so do not commit it.
 
-## Stavy overlay
+## Overlay states
 
-| Stav | Tečka |
+| State | Dot |
 |---|---|
-| Nečinná | šedá, ztlumená |
-| Nahrávání | červená, pulzuje, ukazatel hlasitosti |
-| Přepis | modrá |
-| Korekce | fialová |
-| Hotovo | zelená (oranžová = vloženo bez korekce nebo nic nerozpoznáno) |
-| Chyba | oranžová s textem chyby |
+| Idle | grey, dimmed |
+| Recording | red, pulsing, level meter |
+| Transcribing | blue |
+| Correcting | purple |
+| Done | green (orange = pasted without correction or nothing recognized) |
+| Error | orange with the error text |
 
-## Statistiky
+## Main window and statistics
 
-SQLite v `%AppData%\Tala\stats.db`, tabulka `sessions`. Latence se měří od puštění klávesy po odeslání Ctrl+V. Obnova původní schránky (`ClipboardRestoreDelayMs`) běží až potom na pozadí a do latence se nepočítá. Hlavní okno se otevírá dvojklikem na ikonu v trayi (nebo „Otevřít Talu“ v jejím menu) a má záložky:
+Statistics are stored in SQLite in `%AppData%\Tala\stats.db`, table `sessions`. Latency is measured from key release until Ctrl+V is sent. Restoring the original clipboard (only with `KeepTextInClipboard: false`) runs afterwards in the background and is not counted.
 
-- **Přehled:** souhrn za období včetně odhadu nákladů na přepis (odeslaný zvuk × cena za hodinu) a korekci (tokeny z odpovědi API × cena za milion) a 5 posledních diktátů.
-- **Historie:** diktáty s textem (nejnovější nahoře), kopírování, smazání textu (čísla ve statistikách zůstanou) a původní přepis, pokud ho korekce změnila. Vyžaduje ukládání textů.
-- **Diagnostika:** latence, poskytovatel a chyby jednotlivých diktátů.
-- **Nastavení:** endpoint, API klíč (jeden klíč Foundry pro Speech i OpenAI, uloží se šifrovaný), region, odborné termíny (phrase list pro Speech, prompt pro přepis přes OpenAI a seznam termínů pro korekci), klávesová zkratka, ověření připojení, ukládání textů (platí hned), návrat overlay, odkazy na `settings.json` a složku s daty. Ostatní hodnoty jsou jen v `settings.json`.
+The main window opens with a double click on the tray icon (or "Open Tala" in its menu) and has these tabs:
 
-Minimalizace okno schová do trayi, zavření ho zavře a aplikace běží dál. Ikona (`src/Tala.App/Assets/tala.ico`) má motiv tray ikony Python verze, generuje ji `scripts/New-TalaIcon.ps1`.
+- **Overview:** summary for a period, including estimated costs of transcription (audio sent × price per hour) and correction (tokens reported by the API × price per million), and the 5 most recent dictations.
+- **History:** dictations with their text, newest first, with copy, delete text (the numbers stay in the statistics) and the original transcript when correction changed it. Requires storing texts.
+- **Diagnostics:** latency, tokens, provider and errors of each dictation.
+- **Settings:** endpoint, API key (one Foundry key for Speech and OpenAI, stored encrypted), region, domain terms, hotkey, connection test, storing texts (applies immediately), resetting the overlay position, links to `settings.json` and the data folder. Other values live only in `settings.json`.
 
-Okno používá Fluent motiv WPF podle světlého nebo tmavého režimu Windows a pamatuje si pozici a velikost (`Window` v `settings.json`).
+Minimizing hides the window to the tray; closing it keeps the app running. The icon (`src/Tala.App/Assets/tala.ico`) reuses the tray icon design of the Python version and is generated by `scripts/New-TalaIcon.ps1`.
 
-## Známá omezení
+The window uses the WPF Fluent theme following the Windows light or dark mode and remembers its position and size (`Window` in `settings.json`).
 
-- Klíče v `settings.json` jsou šifrované přes DPAPI pod účtem uživatele (`"dpapi:…"`). Soubor zkopírovaný na jiný stroj nebo účet proto nefunguje, klíč tam zadej znovu v Nastavení. Klíč vložený ručně jako prostý text aplikace při startu zašifruje.
-- Do oken spuštěných jako administrátor hook ani vkládání nefunguje (UIPI), pokud Tala neběží elevated.
-- Ze schránky se zálohuje a obnovuje jen text.
-- Overlay jde přetáhnout myší kamkoli, i na jiný monitor. Pozice se uloží do `settings.json` (`Overlay.X`, `Overlay.Y`, fyzické pixely). Zpět na výchozí místo ho vrátí položka v menu tray ikony. Klik na overlay nepropadne do okna pod ním, fokus ale zůstane v původním okně.
-- Detail chyb je v záložce Diagnostika hlavního okna.
-- Přepis je jen přes Azure Speech. Jiný poskytovatel by byl další implementací `ISpeechToText`.
+## Known limitations
+
+- Keys in `settings.json` are encrypted with DPAPI under the user account (`"dpapi:…"`). A file copied to another machine or account does not work; enter the key again in Settings. A key pasted into the file as plain text is encrypted on the next start.
+- The hook and pasting do not work in windows running as administrator (UIPI) unless Tala runs elevated too.
+- By default the dictated text replaces the clipboard content. With `KeepTextInClipboard: false` only text is backed up and restored, images and files in the clipboard are lost.
+- The overlay can be dragged anywhere, including another monitor. Its position is saved to `settings.json` (`Overlay.X`, `Overlay.Y`, physical pixels). The tray menu or Settings move it back to the default place. A click on the overlay does not fall through to the window below, but focus stays in the original window.
+- Transcription uses Azure Speech only. Another provider would be another implementation of `ISpeechToText`.

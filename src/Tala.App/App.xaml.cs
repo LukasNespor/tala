@@ -35,7 +35,7 @@ public partial class App : Application
         _singleInstance = new Mutex(true, @"Local\Tala.SingleInstance", out var isFirst);
         if (!isFirst && e.Args.Contains(RestartArg))
         {
-            // Restart po uložení nastavení: počkáme, až původní instance skončí.
+            // Restart after saving settings: wait until the original instance exits.
             try { isFirst = _singleInstance.WaitOne(TimeSpan.FromSeconds(10)); }
             catch (AbandonedMutexException) { isFirst = true; }
         }
@@ -59,13 +59,13 @@ public partial class App : Application
         catch (Exception ex)
         {
             MessageBox.Show(
-                $"{ex.Message}\n\nNastavení: {SettingsStore.SettingsPath}",
-                "Tala se nepodařilo spustit", MessageBoxButton.OK, MessageBoxImage.Error);
+                $"{ex.Message}\n\nSettings: {SettingsStore.SettingsPath}",
+                "Tala could not start", MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown();
             return;
         }
 
-        // Neúplné nebo chybné nastavení aplikaci neukončí: otevře se okno s nastavením, kde jde doplnit.
+        // Incomplete or invalid settings do not stop the app: the settings window opens so they can be completed.
         var problems = new List<string>();
         try
         {
@@ -98,7 +98,7 @@ public partial class App : Application
 
         if (problems.Count > 0)
         {
-            _overlay.SetState(DictationState.Error, "Doplň nastavení");
+            _overlay.SetState(DictationState.Error, "Complete the settings");
             ShowMainWindow();
             _mainWindow?.ShowProblems(problems);
         }
@@ -111,7 +111,7 @@ public partial class App : Application
 
     private const string RestartArg = "--restart";
 
-    /// <summary>Spustí novou instanci a tuto ukončí. Nová počká na uvolnění mutexu v OnExit.</summary>
+    /// <summary>Starts a new instance and exits this one. The new one waits for the mutex released in OnExit.</summary>
     private void Restart()
     {
         Process.Start(new ProcessStartInfo(Environment.ProcessPath!, RestartArg) { UseShellExecute = false });
@@ -131,11 +131,11 @@ public partial class App : Application
             ? new AzureOpenAiCorrector(_openAi!, _settings.Correction, _settings.AzureSpeech.PhraseList)
             : null;
 
-        var injector = new ClipboardTextInjector(Dispatcher, _settings.Injection.ClipboardRestoreDelayMs);
+        var injector = new ClipboardTextInjector(Dispatcher, _settings.Injection.KeepTextInClipboard, _settings.Injection.ClipboardRestoreDelayMs);
 
         _pipeline = new DictationPipeline(_audio, stt, corrector, injector, _stats!, _settings);
 
-        // Pipeline vyvolává události z pracovních vláken, UI se aktualizuje přes dispatcher.
+        // The pipeline raises events from worker threads; the UI is updated through the dispatcher.
         _pipeline.StateChanged += (_, args) =>
             Dispatcher.InvokeAsync(() => _overlay?.SetState(args.State, args.Detail));
 
@@ -152,8 +152,8 @@ public partial class App : Application
             Dispatcher.InvokeAsync(() => _overlay?.SetLevel(peak));
         };
 
-        // Hook callback jen zařadí práci do fronty dispatcheru a hned se vrátí (limit LowLevelHooksTimeout).
-        // Obě události jdou přes stejnou frontu, takže krátké ťuknutí nemůže zpracovat puštění dřív než stisk.
+        // The hook callback only queues work on the dispatcher and returns immediately (LowLevelHooksTimeout limit).
+        // Both events go through the same queue, so a short tap cannot process the release before the press.
         var pipeline = _pipeline;
         _hook = new LowLevelKeyboardHook(HotkeyChord.Parse(_settings.Hotkey.Keys), _settings.Hotkey.Suppress);
         _hook.Pressed += (_, _) => Dispatcher.InvokeAsync(pipeline.BeginRecording);
@@ -163,16 +163,16 @@ public partial class App : Application
     private void CreateTray()
     {
         var menu = new ContextMenu();
-        var open = CreateMenuItem("Otevřít Talu", ShowMainWindow);
+        var open = CreateMenuItem("Open Tala", ShowMainWindow);
         open.FontWeight = FontWeights.SemiBold;
         menu.Items.Add(open);
-        menu.Items.Add(CreateMenuItem("Vrátit overlay na výchozí místo", () => _overlay?.ResetPosition()));
+        menu.Items.Add(CreateMenuItem("Reset overlay position", () => _overlay?.ResetPosition()));
         menu.Items.Add(new Separator());
-        menu.Items.Add(CreateMenuItem("Ukončit", Shutdown));
+        menu.Items.Add(CreateMenuItem("Exit", Shutdown));
 
         _tray = new TaskbarIcon
         {
-            ToolTipText = "Tala, diktování",
+            ToolTipText = "Tala, dictation",
             ContextMenu = menu,
             Icon = LoadTrayIcon(),
         };
@@ -182,7 +182,7 @@ public partial class App : Application
 
     public static readonly Uri IconUri = new("pack://application:,,,/Assets/tala.ico");
 
-    /// <summary>Velikost malé ikony podle DPI, ať Windows ikonu neškáluje a není rozmazaná.</summary>
+    /// <summary>Small icon size for the DPI, so Windows does not scale the icon and blur it.</summary>
     private static System.Drawing.Icon LoadTrayIcon()
     {
         var size = Math.Max(16, NativeMethods.GetSystemMetrics(NativeMethods.SM_CXSMICON));
@@ -198,8 +198,8 @@ public partial class App : Application
         }
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
-            // Pozice je jen pohodlí, diktování kvůli ní nesmí spadnout.
-            _overlay?.SetState(DictationState.Error, $"Pozici se nepodařilo uložit: {ex.Message}");
+            // The position is only a convenience; dictation must not fail because of it.
+            _overlay?.SetState(DictationState.Error, $"Could not save the position: {ex.Message}");
         }
     }
 

@@ -2,7 +2,7 @@ using Tala.Core.Model;
 
 namespace Tala.Core.Abstractions;
 
-/// <summary>PCM formát, ve kterém se nahrává a posílá audio.</summary>
+/// <summary>PCM format in which audio is recorded and sent.</summary>
 public sealed record AudioFormat(int SampleRate, int BitsPerSample, int Channels)
 {
     public static AudioFormat Pcm16kMono { get; } = new(16_000, 16, 1);
@@ -12,10 +12,10 @@ public sealed record AudioFormat(int SampleRate, int BitsPerSample, int Channels
 
 public sealed class AudioDataEventArgs(ReadOnlyMemory<byte> data, float peak) : EventArgs
 {
-    /// <summary>Buffer je platný jen během volání handleru. Kdo ho potřebuje déle, musí si ho zkopírovat.</summary>
+    /// <summary>The buffer is valid only during the handler call. Copy it if you need it longer.</summary>
     public ReadOnlyMemory<byte> Data { get; } = data;
 
-    /// <summary>Špičková úroveň 0..1, pro ukazatel hlasitosti v overlay.</summary>
+    /// <summary>Peak level 0..1 for the level meter in the overlay.</summary>
     public float Peak { get; } = peak;
 }
 
@@ -25,13 +25,13 @@ public interface IAudioCapture : IDisposable
     event EventHandler<AudioDataEventArgs>? DataAvailable;
     void Start();
 
-    /// <summary>Dokončí se až po doručení posledních bufferů, ať se neuřízne konec věty.</summary>
+    /// <summary>Completes only after the last buffers are delivered, so the end of a sentence is not cut off.</summary>
     Task StopAsync();
 }
 
 /// <summary>
-/// Poskytovatel přepisu. Streamující implementace posílá audio průběžně,
-/// dávková si ho bufferuje a odešle až v <see cref="ITranscriptionSession.CompleteAsync"/>.
+/// Transcription provider. A streaming implementation sends audio continuously,
+/// a batch one buffers it and sends it in <see cref="ITranscriptionSession.CompleteAsync"/>.
 /// </summary>
 public interface ISpeechToText
 {
@@ -43,14 +43,14 @@ public interface ITranscriptionSession : IAsyncDisposable
 {
     void PushAudio(ReadOnlySpan<byte> pcm);
 
-    /// <summary>Konec audia (puštění klávesy). Vrátí finální přepis.</summary>
+    /// <summary>End of audio (key release). Returns the final transcript.</summary>
     Task<Transcript> CompleteAsync(CancellationToken ct);
 }
 
 /// <summary>
-/// Výsledek přepisu. <paramref name="Display"/> je text s interpunkcí a velkými písmeny, vkládá se, když se korekce
-/// nepoužije. <paramref name="Lexical"/> jsou slova přesně tak, jak zazněla, bez převodu čísel na číslice
-/// (Azure Speech z "za druhé" dělá "za 2" a ztratí tvar slova). Pokud ho poskytovatel nemá, je null.
+/// Transcription result. <paramref name="Display"/> is text with punctuation and capitals, pasted when correction
+/// is not used. <paramref name="Lexical"/> are the words exactly as spoken, without converting numbers to digits
+/// (Azure Speech turns "za druhé" into "za 2" and loses the inflection). null when the provider has none.
 /// </summary>
 public sealed record Transcript(string Display, string? Lexical = null)
 {
@@ -63,12 +63,12 @@ public interface ITextCorrector
     Task<Correction> CorrectAsync(string transcript, CancellationToken ct);
 }
 
-/// <summary>Výsledek korekce. Tokeny jsou null, když je poskytovatel nevrací.</summary>
+/// <summary>Correction result. Tokens are null when the provider does not report them.</summary>
 public sealed record Correction(string Text, int? InputTokens = null, int? OutputTokens = null);
 
 public interface ITextInjector
 {
-    /// <summary>Vloží text do aktuálně aktivního okna.</summary>
+    /// <summary>Pastes text into the currently active window.</summary>
     Task InjectAsync(string text, CancellationToken ct);
 }
 
@@ -78,11 +78,11 @@ public interface IStatsRepository
     Task<StatsSummary> GetSummaryAsync(DateTimeOffset? fromUtc, int typingWpm, CancellationToken ct = default);
     Task<IReadOnlyList<DictationSession>> GetRecentAsync(int count, CancellationToken ct = default);
 
-    /// <summary>Smaže texty diktátu (přepis, lexikální podobu, výsledek). Čísla ve statistikách zůstanou.</summary>
+    /// <summary>Deletes the texts of a dictation (transcript, lexical form, result). The numbers in the statistics stay.</summary>
     Task ClearTextAsync(long id, CancellationToken ct = default);
 }
 
-/// <summary>Šifrování tajných hodnot v nastavení. Implementace (DPAPI) je ve Windows projektu.</summary>
+/// <summary>Encryption of secret values in the settings. The implementation (DPAPI) is in the Windows project.</summary>
 public interface ISecretProtector
 {
     string Protect(string plainText);

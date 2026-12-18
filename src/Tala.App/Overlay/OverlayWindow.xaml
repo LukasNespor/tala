@@ -12,8 +12,8 @@
         ResizeMode="NoResize">
 
     <!--
-        Okno má pevnou velikost nejširšího stavu (nastavuje se v kódu), aby se při změně stavu neměnila jeho
-        velikost ani pozice. Průhledné okolí bubliny propouští kliky do okna pod ním.
+        The window has the fixed size of the widest state (set in code), so its size and position do not change
+        with the state. The transparent area around the bubble passes clicks to the window below.
     -->
     <Border x:Name="Pill"
             HorizontalAlignment="Center"

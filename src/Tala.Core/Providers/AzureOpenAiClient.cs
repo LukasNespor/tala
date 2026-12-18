@@ -8,8 +8,8 @@ using Tala.Core.Settings;
 namespace Tala.Core.Providers;
 
 /// <summary>
-/// Tenký klient nad Azure OpenAI. Záměrně přes HttpClient, ne přes SDK, ať je přesně vidět,
-/// co se posílá, a nezávisí to na verzi SDK. Chat jde přes v1 API (/openai/v1/chat/completions).
+/// Thin Azure OpenAI client. Deliberately uses HttpClient, not the SDK, so it is clear exactly
+/// what is sent and nothing depends on the SDK version. Chat goes through the v1 API (/openai/v1/chat/completions).
 /// </summary>
 public sealed class AzureOpenAiClient : IDisposable
 {
@@ -18,7 +18,7 @@ public sealed class AzureOpenAiClient : IDisposable
     public AzureOpenAiClient(AzureOpenAiSettings settings)
     {
         if (string.IsNullOrWhiteSpace(settings.Endpoint))
-            throw new InvalidOperationException("Chybí AzureOpenAi.Endpoint v settings.json.");
+            throw new InvalidOperationException("AzureOpenAi.Endpoint is missing in settings.json.");
 
         _http = new HttpClient
         {
@@ -67,7 +67,7 @@ public sealed class AzureOpenAiClient : IDisposable
     public void Dispose() => _http.Dispose();
 }
 
-/// <param name="terms">Odborné termíny uživatele, připojí se k promptu (viz <see cref="DefaultPrompts.WithTerms"/>).</param>
+/// <param name="terms">The user's domain terms, appended to the prompt (see <see cref="DefaultPrompts.WithTerms"/>).</param>
 public sealed class AzureOpenAiCorrector(AzureOpenAiClient client, CorrectionSettings settings, IEnumerable<string>? terms = null) : ITextCorrector
 {
     private readonly string _systemPrompt = DefaultPrompts.WithTerms(settings.SystemPrompt, terms ?? []);

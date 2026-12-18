@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <!-- Klíče v nastavení jsou šifrované přes Windows DPAPI. -->
+    <!-- Keys in the settings are encrypted with Windows DPAPI. -->
     <TargetFramework>net10.0-windows</TargetFramework>
   </PropertyGroup>
 

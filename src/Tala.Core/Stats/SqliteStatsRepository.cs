@@ -12,20 +12,20 @@ public sealed class SqliteStatsRepository : IStatsRepository
         CREATE TABLE IF NOT EXISTS sessions (
             id                     INTEGER PRIMARY KEY AUTOINCREMENT,
             started_utc            TEXT    NOT NULL,  -- ISO 8601 UTC
-            audio_ms               INTEGER NOT NULL,  -- délka držení klávesy
+            audio_ms               INTEGER NOT NULL,  -- how long the key was held
             stt_provider           TEXT    NOT NULL,
             corrector_model        TEXT,
             words_raw              INTEGER NOT NULL,
             words_final            INTEGER NOT NULL,
-            stt_latency_ms         INTEGER NOT NULL,  -- od puštění klávesy po přepis
+            stt_latency_ms         INTEGER NOT NULL,  -- from key release to transcript
             correction_latency_ms  INTEGER,
-            total_latency_ms       INTEGER NOT NULL,  -- od puštění klávesy po vložení
+            total_latency_ms       INTEGER NOT NULL,  -- from key release to paste
             status                 TEXT    NOT NULL,  -- Ok | Empty | Error
             error                  TEXT,
             raw_text               TEXT,
             final_text             TEXT,
-            lexical_text           TEXT,              -- vstup korekce (lexikální podoba přepisu)
-            correction_input_tokens  INTEGER,         -- podle odpovědi API, starší záznamy NULL
+            lexical_text           TEXT,              -- correction input (lexical form of the transcript)
+            correction_input_tokens  INTEGER,         -- from the API response, NULL for older records
             correction_output_tokens INTEGER
         );
         CREATE INDEX IF NOT EXISTS ix_sessions_started ON sessions(started_utc);
@@ -49,7 +49,7 @@ public sealed class SqliteStatsRepository : IStatsRepository
         Migrate(conn);
     }
 
-    /// <summary>Doplní sloupce, které přibyly po vytvoření databáze.</summary>
+    /// <summary>Adds columns that were introduced after the database was created.</summary>
     private static void Migrate(SqliteConnection conn)
     {
         var columns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -138,7 +138,7 @@ public sealed class SqliteStatsRepository : IStatsRepository
                 WHERE started_utc >= $from;
                 """;
             cmd.Parameters.AddWithValue("$from", from);
-            // Starší záznamy bez tokenů: odhad podle počtu slov.
+            // Older records without tokens: estimate from the word count.
             cmd.Parameters.AddWithValue("$promptTokens", CostEstimate.PromptTokens);
             cmd.Parameters.AddWithValue("$inPerWord", CostEstimate.InputTokensPerWord);
             cmd.Parameters.AddWithValue("$outPerWord", CostEstimate.OutputTokensPerWord);

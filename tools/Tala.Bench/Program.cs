@@ -5,8 +5,8 @@ using Tala.Core.Providers;
 using Tala.Core.Settings;
 using Tala.Core.Stats;
 
-// Porovnání korekčních modelů na surových přepisech uložených ve stats.db (vyžaduje Stats.StoreText = true).
-// Endpoint, klíč a systémový prompt se berou z %AppData%\Tala\settings.json, stejně jako v aplikaci.
+// Compares correction models on raw transcripts stored in stats.db (requires Stats.StoreText = true).
+// Endpoint, key and system prompt come from %AppData%\Tala\settings.json, as in the app.
 
 var options = BenchOptions.Parse(args);
 if (options is null)
@@ -22,25 +22,25 @@ var repo = new SqliteStatsRepository(options.DatabasePath ?? SettingsStore.Datab
 var texts = (await repo.GetRecentAsync(options.Last))
     .Where(s => !string.IsNullOrWhiteSpace(s.LexicalText ?? s.RawText))
     .OrderBy(s => s.Id)
-    // Stejný vstup jako v aplikaci: lexikální podoba, u starších záznamů bez ní Display.
+    // Same input as in the app: the lexical form, Display for older records without it.
     .Select(s => (s.Id, Text: (s.LexicalText ?? s.RawText)!, Original: s.FinalText))
     .ToList();
 
 if (texts.Count == 0)
 {
-    Console.WriteLine("Ve stats.db nejsou žádné uložené přepisy. Zapni Stats.StoreText a nadiktuj pár vět.");
+    Console.WriteLine("stats.db contains no stored transcripts. Turn on Stats.StoreText and dictate a few sentences.");
     return 1;
 }
 
 using var client = new AzureOpenAiClient(settings.AzureOpenAi);
 
-// Zahřátí spojení, ať první měření nezahrnuje TLS handshake.
+// Warm up the connection so the first measurement does not include the TLS handshake.
 await new AzureOpenAiCorrector(client, Corrector(options.Models[0])).CorrectAsync("test", default);
 
 var report = new StringBuilder();
-report.AppendLine($"# Porovnání korekce ({DateTime.Now:yyyy-MM-dd HH:mm})");
+report.AppendLine($"# Correction comparison ({DateTime.Now:yyyy-MM-dd HH:mm})");
 report.AppendLine();
-report.AppendLine($"Textů: {texts.Count}, běhů na text a model: {options.Runs}");
+report.AppendLine($"Texts: {texts.Count}, runs per text and model: {options.Runs}");
 report.AppendLine();
 
 var latencies = options.Models.ToDictionary(m => m.Label, _ => new List<long>());
@@ -51,7 +51,7 @@ foreach (var (id, text, original) in texts)
     Console.WriteLine($"#{id} ({words} slov)");
     report.AppendLine($"## #{id} ({words} slov)");
     report.AppendLine();
-    report.AppendLine($"- **Přepis:** {text}");
+    report.AppendLine($"- **Transcript:** {text}");
     if (original is not null)
         report.AppendLine($"- **Aplikace:** {original}");
 
@@ -83,8 +83,8 @@ foreach (var (id, text, original) in texts)
 
         latencies[model.Label].AddRange(times);
         var distinct = outputs.Distinct().Count();
-        Console.WriteLine($"  {model.Label,-24} median {Median(times),5} ms  min {times.Min(),5}  max {times.Max(),5}  různých výstupů {distinct}/{outputs.Count}");
-        report.AppendLine($"- **{model.Label}** (median {Median(times)} ms, různých výstupů {distinct}/{outputs.Count}): {outputs[0]}");
+        Console.WriteLine($"  {model.Label,-24} median {Median(times),5} ms  min {times.Min(),5}  max {times.Max(),5}  distinct outputs {distinct}/{outputs.Count}");
+        report.AppendLine($"- **{model.Label}** (median {Median(times)} ms, distinct outputs {distinct}/{outputs.Count}): {outputs[0]}");
     }
     report.AppendLine();
 }
@@ -93,11 +93,11 @@ Console.WriteLine();
 Console.WriteLine("Celkem");
 report.AppendLine("## Celkem");
 report.AppendLine();
-report.AppendLine("| Model | Median | Min | Max | Měření |");
+report.AppendLine("| Model | Median | Min | Max | Samples |");
 report.AppendLine("|---|---|---|---|---|");
 foreach (var (label, times) in latencies.Where(kv => kv.Value.Count > 0))
 {
-    Console.WriteLine($"  {label,-24} median {Median(times),5} ms  min {times.Min(),5}  max {times.Max(),5}  ({times.Count} měření)");
+    Console.WriteLine($"  {label,-24} median {Median(times),5} ms  min {times.Min(),5}  max {times.Max(),5}  ({times.Count} samples)");
     report.AppendLine($"| {label} | {Median(times)} ms | {times.Min()} ms | {times.Max()} ms | {times.Count} |");
 }
 
@@ -127,7 +127,7 @@ internal sealed record ModelSpec(string Deployment, string? ReasoningEffort)
 {
     public string Label => ReasoningEffort is null ? Deployment : $"{Deployment}/{ReasoningEffort}";
 
-    /// <summary>"gpt-6-luna:none" nebo "gpt-4o-mini" (bez reasoning_effort).</summary>
+    /// <summary>"gpt-6-luna:none" or "gpt-4o-mini" (without reasoning_effort).</summary>
     public static ModelSpec Parse(string value)
     {
         var parts = value.Split(':', 2);
@@ -139,14 +139,14 @@ internal sealed class BenchOptions
 {
     public const string Usage =
         """
-        Použití: dotnet run --project tools/Tala.Bench -- [volby]
+        Usage: dotnet run --project tools/Tala.Bench -- [options]
 
-          --models a:effort,b   Deploymenty k porovnání, volitelně s reasoning_effort.
-                                Výchozí: gpt-6-luna:none,gpt-4o-mini
-          --runs N              Běhů na text a model (výchozí 3).
-          --last N              Kolik posledních session ze stats.db vzít (výchozí 10).
-          --db cesta            Jiná databáze než %AppData%\Tala\stats.db.
-          --out soubor.md       Uloží report s výstupy modelů v Markdownu.
+          --models a:effort,b   Deployments to compare, optionally with reasoning_effort.
+                                Default: gpt-6-luna:none,gpt-4o-mini
+          --runs N              Runs per text and model (default 3).
+          --last N              How many recent sessions to take from stats.db (default 10).
+          --db path             A database other than %AppData%\Tala\stats.db.
+          --out file.md         Saves a Markdown report with the model outputs.
         """;
 
     public List<ModelSpec> Models { get; private set; } = [ModelSpec.Parse("gpt-6-luna:none"), ModelSpec.Parse("gpt-4o-mini")];

@@ -64,8 +64,8 @@ public sealed class EditableSettingsTests : IDisposable
     public void Fresh_settings_report_missing_key_and_endpoint()
     {
         var missing = EditableSettings.MissingForDictation(new TalaSettings());
-        Assert.Contains("Chybí API klíč.", missing);
-        Assert.Contains("Chybí endpoint Azure OpenAI.", missing);
+        Assert.Contains("The API key is missing.", missing);
+        Assert.Contains("The Azure OpenAI endpoint is missing.", missing);
     }
 
     [Theory]

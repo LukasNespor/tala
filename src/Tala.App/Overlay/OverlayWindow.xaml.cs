@@ -10,10 +10,10 @@ using Tala.Core.Model;
 namespace Tala.App.Overlay;
 
 /// <summary>
-/// Plovoucí indikátor stavu. Nikdy nedostane fokus (WS_EX_NOACTIVATE), jinak by vložený text skončil
-/// ve špatném okně. Myší jde přetáhnout: klik ho neaktivuje, takže fokus zůstane v původním okně.
-/// Pozice se počítá a ukládá ve fyzických pixelech (aplikace je PerMonitorV2, WPF Left/Top v DIP by
-/// na monitorech s různým DPI nesedělo).
+/// Floating status indicator. It never gets focus (WS_EX_NOACTIVATE), otherwise pasted text would end up
+/// in the wrong window. It can be dragged with the mouse: a click does not activate it, so focus stays in the original window.
+/// The position is computed and stored in physical pixels (the app is PerMonitorV2; WPF Left/Top in DIP would
+/// not match on monitors with different DPI).
 /// </summary>
 public partial class OverlayWindow : Window
 {
@@ -26,15 +26,15 @@ public partial class OverlayWindow : Window
 
     private const int DragThresholdPx = 3;
 
-    // Rozměry v DIP. Bez obsahu je overlay kroužek s kuličkou, s obsahem bublina pevné šířky.
+    // Sizes in DIP. Without content the overlay is a ring with a dot, with content a fixed-width bubble.
     private const double PillHeight = 26;
     private const double PaddingX = 9;
     private const double DotAndGap = 10 + 8;
-    private const double LevelWidth = 44; // minimální šířka ukazatele hlasitosti
-    private const double TextSlack = 4; // rezerva na zaokrouhlení a vyhlazování písma
+    private const double LevelWidth = 44; // minimum width of the level meter
+    private const double TextSlack = 4; // slack for rounding and font smoothing
 
-    /// <summary>Texty, které overlay ukazuje. Podle nejdelšího se počítá šířka bubliny, delší chyby se zkrátí.</summary>
-    private static readonly string[] KnownLabels = ["Přepis…", "Korekce…", "Nic nerozpoznáno", "Vloženo bez korekce", "Chyba"];
+    /// <summary>Texts the overlay shows. The bubble width is computed from the longest; longer errors are trimmed.</summary>
+    private static readonly string[] KnownLabels = ["Transcribing…", "Correcting…", "Nothing recognized", "Pasted without correction", "Error"];
 
     private readonly double _expandedWidth;
 
@@ -42,7 +42,7 @@ public partial class OverlayWindow : Window
     private readonly Action<int?, int?> _savePosition;
     private IntPtr _hwnd;
 
-    // Uživatelem zvolená pozice (levý horní roh, fyzické pixely). null = výchozí pozice.
+    // Position chosen by the user (top left corner, physical pixels). null = default position.
     private NativeMethods.POINT? _customPosition;
 
     private bool _dragging;
@@ -50,21 +50,21 @@ public partial class OverlayWindow : Window
     private NativeMethods.POINT _dragStartCursor;
     private NativeMethods.POINT _dragStartWindow;
 
-    /// <param name="initialX">Uložená pozice z nastavení (fyzické pixely), null = výchozí.</param>
-    /// <param name="savePosition">Volá se po přetažení a po návratu na výchozí místo (null, null).</param>
+    /// <param name="initialX">Saved position from the settings (physical pixels), null = default.</param>
+    /// <param name="savePosition">Called after dragging and after resetting to the default place (null, null).</param>
     public OverlayWindow(int? initialX, int? initialY, Action<int?, int?> savePosition)
     {
         InitializeComponent();
         _savePosition = savePosition;
 
-        // Text i ukazatel hlasitosti vyplní stejnou šířku vedle kuličky.
+        // Text and level meter fill the same width next to the dot.
         var contentWidth = Math.Max(LevelWidth, KnownLabels.Max(MeasureLabel) + TextSlack);
         Label.Width = contentWidth;
         LevelTrack.Width = contentWidth;
         _expandedWidth = Math.Ceiling(2 * Pill.BorderThickness.Left + 2 * PaddingX + DotAndGap + contentWidth);
         Label.RenderTransform = new TranslateTransform(0, -OpticalCenterOffset());
 
-        // Pevná velikost okna = nejširší stav. Okno se nikdy nezvětšuje ani nezmenšuje, mění se jen bublina uvnitř.
+        // Fixed window size = the widest state. The window never grows or shrinks; only the bubble inside changes.
         Width = _expandedWidth;
         Height = PillHeight;
         Pill.Height = PillHeight;
@@ -73,7 +73,7 @@ public partial class OverlayWindow : Window
         if (initialX is { } x && initialY is { } y)
         {
             var p = new NativeMethods.POINT { X = x, Y = y };
-            // Uložená pozice mimo všechny monitory (odpojený monitor) = výchozí pozice.
+            // Saved position outside all monitors (disconnected monitor) = default position.
             if (NativeMethods.MonitorFromPoint(p, NativeMethods.MONITOR_DEFAULTTONULL) != IntPtr.Zero)
                 _customPosition = p;
         }
@@ -100,7 +100,7 @@ public partial class OverlayWindow : Window
 
         _hwnd = new WindowInteropHelper(this).Handle;
         var style = NativeMethods.GetWindowLongPtr(_hwnd, NativeMethods.GWL_EXSTYLE).ToInt64();
-        // Bez WS_EX_TRANSPARENT, aby šel overlay chytit myší. Fokus hlídá WS_EX_NOACTIVATE.
+        // No WS_EX_TRANSPARENT, so the overlay can be grabbed with the mouse. WS_EX_NOACTIVATE guards focus.
         style |= NativeMethods.WS_EX_NOACTIVATE
                | NativeMethods.WS_EX_TOOLWINDOW
                | NativeMethods.WS_EX_LAYERED
@@ -109,7 +109,7 @@ public partial class OverlayWindow : Window
         Reposition();
     }
 
-    /// <summary>Vrátí overlay na výchozí místo a smaže uloženou pozici.</summary>
+    /// <summary>Moves the overlay back to the default place and clears the saved position.</summary>
     public void ResetPosition()
     {
         _customPosition = null;
@@ -191,13 +191,13 @@ public partial class OverlayWindow : Window
             case DictationState.Transcribing:
                 Dot.Fill = Blue;
                 Pulse(0.4);
-                ShowLabel(detail ?? "Přepis…");
+                ShowLabel(detail ?? "Transcribing…");
                 break;
 
             case DictationState.Correcting:
                 Dot.Fill = Purple;
                 Pulse(0.4);
-                ShowLabel(detail ?? "Korekce…");
+                ShowLabel(detail ?? "Correcting…");
                 break;
 
             case DictationState.Done:
@@ -208,8 +208,8 @@ public partial class OverlayWindow : Window
 
             case DictationState.Error:
                 Dot.Fill = Orange;
-                ShowLabel(detail ?? "Chyba");
-                // Delší chyba se zkrátí na šířku bubliny, celé znění je v tooltipu a ve statistikách.
+                ShowLabel(detail ?? "Error");
+                // A longer error is trimmed to the bubble width; the full text is in the tooltip and the statistics.
                 Label.ToolTip = detail;
                 RevertAfter(4000);
                 break;
@@ -218,7 +218,7 @@ public partial class OverlayWindow : Window
         ApplyShape();
     }
 
-    /// <summary>Bez obsahu kroužek s kuličkou uprostřed, s obsahem bublina pevné šířky s kuličkou vlevo.</summary>
+    /// <summary>Without content a ring with a dot in the middle, with content a fixed-width bubble with the dot on the left.</summary>
     private void ApplyShape()
     {
         var hasContent = LevelTrack.Visibility == Visibility.Visible || Label.Visibility == Visibility.Visible;
@@ -228,9 +228,9 @@ public partial class OverlayWindow : Window
     }
 
     /// <summary>
-    /// O kolik je opticky vnímaný střed textu níž než střed řádku. Řádek obsahuje i místo pro dotažnice (g, p),
-    /// takže text centrovaný podle řádku vypadá posunutý dolů. Texty jsou převážně malými písmeny, proto se bere
-    /// průměr výšky velkých a malých písmen (Segoe UI 12 px: posun asi 1,4 px).
+    /// How much lower the perceived center of the text is than the center of the line. The line includes room for descenders (g, p),
+    /// so text centered on the line looks shifted down. The texts are mostly lowercase, so the average
+    /// of cap height and x-height is used (Segoe UI 12 px: about 1.4 px).
     /// </summary>
     private double OpticalCenterOffset()
     {
@@ -261,7 +261,7 @@ public partial class OverlayWindow : Window
         return formatted.WidthIncludingTrailingWhitespace;
     }
 
-    /// <summary>Úroveň 0..1. Mikrofonní peak je nízký, proto zesílení, ať je pohyb vidět.</summary>
+    /// <summary>Level 0..1. Microphone peaks are low, hence the gain so movement is visible.</summary>
     public void SetLevel(float peak)
     {
         if (LevelTrack.Visibility != Visibility.Visible) return;
@@ -296,14 +296,14 @@ public partial class OverlayWindow : Window
         if (_dragging)
             return;
 
-        // Uživatelská pozice drží levý horní roh, s delším textem se overlay rozšíří doprava.
+        // A user position keeps the top left corner; with longer text the overlay extends to the right.
         if (_customPosition is { } p && _hwnd != IntPtr.Zero)
         {
             MoveTo(p.X, p.Y);
             return;
         }
 
-        // Spodní střed pracovní plochy primárního monitoru, nad taskbarem.
+        // Bottom center of the primary monitor's work area, above the taskbar.
         var wa = SystemParameters.WorkArea;
         Left = wa.Left + (wa.Width - Width) / 2;
         Top = wa.Bottom - Height - 16;

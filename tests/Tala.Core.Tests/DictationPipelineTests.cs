@@ -45,7 +45,7 @@ public class DictationPipelineTests
         Assert.Equal("fake-corrector", s.CorrectorModel);
         Assert.Equal(100, s.CorrectionInputTokens);
         Assert.Equal(20, s.CorrectionOutputTokens);
-        Assert.Null(s.FinalText); // StoreText je výchozí false
+        Assert.Null(s.FinalText); // StoreText defaults to false
     }
 
     [Fact]
@@ -118,10 +118,10 @@ public class DictationPipelineTests
 
         pipeline.BeginRecording();
         _audio.Emit([1]);
-        pipeline.BeginRecording(); // auto-repeat nebo druhý stisk
+        pipeline.BeginRecording(); // auto-repeat or a second press
         _time.Advance(TimeSpan.FromSeconds(1));
         await pipeline.EndRecordingAsync();
-        await pipeline.EndRecordingAsync(); // puštění bez nahrávání
+        await pipeline.EndRecordingAsync(); // release without a recording
 
         Assert.Single(_injector.Injected);
         Assert.Single(_stats.Saved);
@@ -197,7 +197,7 @@ public class DictationPipelineTests
             var saved = Assert.Single(await repo.GetRecentAsync(10));
             Assert.Equal("za druhé", saved.LexicalText);
 
-            // Smazání textu z historie nechá záznam ve statistikách.
+            // Deleting the text from history keeps the record in the statistics.
             await repo.ClearTextAsync(saved.Id);
             var cleared = Assert.Single(await repo.GetRecentAsync(10));
             Assert.Null(cleared.RawText);
@@ -226,13 +226,13 @@ public class DictationPipelineTests
                 StartedUtc = now, AudioMs = 60_000, SttProvider = "fake", Status = SessionStatus.Ok,
                 WordsRaw = 10, WordsFinal = 10, CorrectionLatencyMs = 500, CorrectionInputTokens = 480, CorrectionOutputTokens = 25,
             });
-            // Starší záznam s korekcí, ale bez tokenů: odhad podle slov.
+            // Older record with correction but without tokens: estimate from words.
             await repo.SaveAsync(new DictationSession
             {
                 StartedUtc = now, AudioMs = 60_000, SttProvider = "fake", Status = SessionStatus.Ok,
                 WordsRaw = 10, WordsFinal = 10, CorrectionLatencyMs = 500,
             });
-            // Prázdný diktát: přepis se platí, korekce ne.
+            // Empty dictation: transcription is billed, correction is not.
             await repo.SaveAsync(new DictationSession
             {
                 StartedUtc = now, AudioMs = 60_000, SttProvider = "fake", Status = SessionStatus.Empty,

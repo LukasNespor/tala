@@ -10,9 +10,9 @@ public enum HotkeyTransition
 }
 
 /// <summary>
-/// Stav push-to-talk klávesové kombinace, např. Ctrl+Alt. Každá část kombinace je skupina virtual-key kódů,
-/// z nichž stačí držet jeden ("Ctrl" = levý nebo pravý Ctrl). Kombinace je aktivní, když jsou drženy všechny části.
-/// Bez Windows závislostí, hook v Tala.App jen předává události kláves.
+/// State of a push-to-talk key chord, e.g. Ctrl+Alt. Each part of the chord is a group of virtual-key codes,
+/// holding any one of them is enough ("Ctrl" = left or right Ctrl). The chord is active when all parts are held.
+/// No Windows dependencies; the hook in Tala.App only forwards key events.
 /// </summary>
 public sealed class HotkeyChord
 {
@@ -43,7 +43,7 @@ public sealed class HotkeyChord
     private readonly HashSet<int> _down = [];
     private bool _active;
 
-    // Po zrušení jinou klávesou se kombinace znovu aktivuje až po puštění, jinak by ji spustil auto-repeat.
+    // After being cancelled by another key, the chord activates again only after release, otherwise auto-repeat would trigger it.
     private bool _blockedUntilRelease;
 
     private HotkeyChord(List<int[]> groups)
@@ -52,7 +52,7 @@ public sealed class HotkeyChord
         _relevant = [.. groups.SelectMany(g => g)];
     }
 
-    /// <summary>Jedna klávesa bez dalších částí. Jen u ní má smysl klávesu potlačit (Hotkey.Suppress).</summary>
+    /// <summary>A single key without other parts. Only then does suppressing the key make sense (Hotkey.Suppress).</summary>
     public bool IsSingleKey => _groups.Count == 1 && _groups[0].Length == 1;
 
     public bool IsActive => _active;
@@ -60,8 +60,8 @@ public sealed class HotkeyChord
     public bool IsChordKey(int vk) => _relevant.Contains(vk);
 
     /// <summary>
-    /// Názvy kláves: Ctrl, Alt, Shift, Win (s předponou L/R pro konkrétní stranu), F1 až F24, Space, CapsLock,
-    /// ScrollLock, Pause, Insert, Apps, nebo virtual-key kód číslem (163, 0xA3).
+    /// Key names: Ctrl, Alt, Shift, Win (with an L/R prefix for a specific side), F1 to F24, Space, CapsLock,
+    /// ScrollLock, Pause, Insert, Apps, or a numeric virtual-key code (163, 0xA3).
     /// </summary>
     public static HotkeyChord Parse(IEnumerable<string> keys)
     {
@@ -72,11 +72,11 @@ public sealed class HotkeyChord
             if (key.Length == 0)
                 continue;
             groups.Add(ParseKey(key) ?? throw new FormatException(
-                $"Neznámá klávesa \"{raw}\" v Hotkey.Keys. Použij Ctrl, Alt, Shift, Win (i s L/R), F1 až F24, Space, CapsLock, ScrollLock, Pause, Insert, Apps nebo virtual-key kód."));
+                $"Unknown key \"{raw}\" in Hotkey.Keys. Use Ctrl, Alt, Shift, Win (also with L/R), F1 to F24, Space, CapsLock, ScrollLock, Pause, Insert, Apps or a virtual-key code."));
         }
 
         if (groups.Count == 0)
-            throw new FormatException("Hotkey.Keys je prázdné.");
+            throw new FormatException("Hotkey.Keys is empty.");
 
         return new HotkeyChord(groups);
     }
@@ -101,14 +101,14 @@ public sealed class HotkeyChord
     }
 
     /// <summary>
-    /// Stisk klávesy (i auto-repeat). <paramref name="isPhysicallyDown"/> slouží k zahození kláves, jejichž puštění
-    /// hook nezachytil (např. po Ctrl+Alt+Del puštění zachytí zabezpečená plocha), jinak by kombinace "visela".
+    /// Key press (including auto-repeat). <paramref name="isPhysicallyDown"/> drops keys whose release
+    /// the hook missed (e.g. after Ctrl+Alt+Del the secure desktop gets the release), otherwise the chord would get stuck.
     /// </summary>
     public HotkeyTransition KeyDown(int vk, Func<int, bool>? isPhysicallyDown = null)
     {
         if (!_relevant.Contains(vk))
         {
-            // Jiná klávesa během držení = uživatel mačká zkratku typu Ctrl+Alt+T, ne diktát. Krátká nahrávka se zahodí.
+            // Another key while holding = the user is pressing a shortcut like Ctrl+Alt+T, not dictating. The short recording is discarded.
             if (!_active)
                 return HotkeyTransition.None;
             _active = false;
@@ -119,7 +119,7 @@ public sealed class HotkeyChord
         if (isPhysicallyDown is not null)
             _down.RemoveWhere(k => k != vk && !isPhysicallyDown(k));
 
-        // Kombinace mezitím byla puštěná (i když hook puštění nezachytil), blokace už neplatí.
+        // The chord has been released in the meantime (even if the hook missed it), so the block no longer applies.
         if (_blockedUntilRelease && !AllHeld())
             _blockedUntilRelease = false;
 

@@ -17,7 +17,7 @@ internal static class NativeMethods
     public const uint LLKHF_INJECTED = 0x10;
     public const uint VK_LCONTROL = 0xA2;
 
-    /// <summary>Scan code falešného levého Ctrl, který Windows posílá s AltGr (pravý Alt na české klávesnici).</summary>
+    /// <summary>Scan code of the fake left Ctrl that Windows sends with AltGr (right Alt on Czech and other layouts).</summary>
     public const uint ALTGR_FAKE_LCONTROL_SCANCODE = 0x21D;
 
     public const int GWL_EXSTYLE = -20;
@@ -51,7 +51,7 @@ internal static class NativeMethods
         public InputUnion U;
     }
 
-    // Union musí obsahovat i MOUSEINPUT (největší člen), jinak nesedí sizeof(INPUT) a SendInput selže.
+    // The union must include MOUSEINPUT (the largest member), otherwise sizeof(INPUT) is wrong and SendInput fails.
     [StructLayout(LayoutKind.Explicit)]
     public struct InputUnion
     {

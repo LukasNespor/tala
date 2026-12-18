@@ -9,7 +9,7 @@
     <ApplicationIcon>Assets\tala.ico</ApplicationIcon>
     <AssemblyName>Tala</AssemblyName>
     <RootNamespace>Tala.App</RootNamespace>
-    <!-- Speech SDK má nativní knihovny per architektura. -->
+    <!-- The Speech SDK has native libraries per architecture. -->
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>false</SelfContained>
   </PropertyGroup>

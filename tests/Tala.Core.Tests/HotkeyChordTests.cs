@@ -51,11 +51,11 @@ public class HotkeyChordTests
         chord.KeyDown(LCtrl);
         chord.KeyDown(LAlt);
 
-        // Ctrl+Alt+T: zkratka, ne diktát.
+        // Ctrl+Alt+T: a shortcut, not dictation.
         Assert.Equal(HotkeyTransition.Released, chord.KeyDown(T));
         chord.KeyUp(T);
 
-        // Auto-repeat držených modifikátorů nesmí nahrávání spustit znovu.
+        // Auto-repeat of held modifiers must not start recording again.
         Assert.Equal(HotkeyTransition.None, chord.KeyDown(LCtrl));
 
         chord.KeyUp(LAlt);
@@ -78,7 +78,7 @@ public class HotkeyChordTests
         var chord = CtrlAlt();
         var physical = new HashSet<int>();
 
-        // Ctrl+Alt+Del: puštění kláves zachytí zabezpečená plocha, hook je nevidí.
+        // Ctrl+Alt+Del: the secure desktop gets the key releases, the hook does not see them.
         physical.Add(LCtrl);
         chord.KeyDown(LCtrl, physical.Contains);
         physical.Add(LAlt);
@@ -86,7 +86,7 @@ public class HotkeyChordTests
         Assert.Equal(HotkeyTransition.Released, chord.KeyDown(Del, physical.Contains));
         physical.Clear();
 
-        // Po návratu: samotný Ctrl nesmí kombinaci spustit kvůli "visícímu" Altu.
+        // After returning: Ctrl alone must not trigger the chord because of a "stuck" Alt.
         physical.Add(LCtrl);
         Assert.Equal(HotkeyTransition.None, chord.KeyDown(LCtrl, physical.Contains));
         physical.Add(LAlt);

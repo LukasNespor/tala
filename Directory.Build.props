@@ -3,7 +3,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
-    <!-- Umožní build WPF projektu i mimo Windows (CI, Linux). Na Windows nemá vliv. -->
+    <!-- Allows building the WPF project outside Windows (CI, Linux). No effect on Windows. -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
   </PropertyGroup>
 </Project>

@@ -11,15 +11,15 @@ using Tala.Core.Settings;
 
 namespace Tala.App;
 
-/// <summary>Jeden diktát v přehledu a historii.</summary>
+/// <summary>One dictation in the overview and history.</summary>
 public sealed record DictationItem(long Id, string Header, string Text, string? Raw)
 {
     public Visibility RawVisibility => Raw is null ? Visibility.Collapsed : Visibility.Visible;
 }
 
 /// <summary>
-/// Hlavní okno: přehled, historie diktátů s textem, diagnostika latencí a nastavení.
-/// Odpovídá UI původní Python verze (Home, History, Settings).
+/// Main window: overview, history of dictations with text, latency diagnostics and settings.
+/// Mirrors the UI of the original Python version (Home, History, Settings).
 /// </summary>
 public partial class MainWindow : Window
 {
@@ -27,14 +27,14 @@ public partial class MainWindow : Window
     private const int HistoryLimit = 500;
     private const int DiagnosticsLimit = 200;
 
-    private static readonly CultureInfo Cs = CultureInfo.GetCultureInfo("cs-CZ");
+    private static CultureInfo Culture => CultureInfo.CurrentCulture;
 
     private readonly IStatsRepository _repo;
     private readonly TalaSettings _settings;
     private readonly Action _resetOverlay;
     private readonly Action _restart;
 
-    /// <param name="restart">Restart aplikace po uložení nastavení (pipeline a hook se staví jen při startu).</param>
+    /// <param name="restart">Restarts the app after saving settings (the pipeline and hook are built only at startup).</param>
     public MainWindow(IStatsRepository repo, TalaSettings settings, Action resetOverlay, Action restart)
     {
         _repo = repo;
@@ -54,12 +54,12 @@ public partial class MainWindow : Window
 
     private WindowState _stateBeforeMinimize = WindowState.Normal;
 
-    /// <summary>Minimalizace okno schová do trayi jako v Python verzi.</summary>
+    /// <summary>Minimizing hides the window to the tray as in the Python version.</summary>
     private void OnStateChanged(object? sender, EventArgs e)
     {
         if (WindowState == WindowState.Minimized)
         {
-            // Application.Shutdown nevyvolá Closing, takže pozici ukládáme i tady.
+            // Application.Shutdown does not raise Closing, so the position is saved here too.
             SaveBounds();
             Hide();
         }
@@ -69,10 +69,10 @@ public partial class MainWindow : Window
         }
     }
 
-    /// <summary>Přepne na Nastavení a ukáže, proč nejde diktovat.</summary>
+    /// <summary>Switches to Settings and shows why dictation does not work.</summary>
     public void ShowProblems(IReadOnlyList<string> problems)
     {
-        ProblemText.Text = "Diktování nefunguje, dokud nastavení nedoplníš:\n" + string.Join("\n", problems.Select(p => "• " + p));
+        ProblemText.Text = "Dictation will not work until the settings are complete:\n" + string.Join("\n", problems.Select(p => "• " + p));
         ProblemBanner.Visibility = problems.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (problems.Count > 0)
             Tabs.SelectedItem = SettingsTab;
@@ -89,8 +89,8 @@ public partial class MainWindow : Window
         HotkeyBox.Text = EditableSettings.FormatHotkey(current.HotkeyKeys);
         SuppressBox.IsChecked = current.SuppressHotkey;
         ApiKeyHint.Text = string.IsNullOrEmpty(StoredKey())
-            ? "Klíč najdeš v Azure portálu u resource Foundry v části Klíče a koncový bod. Uloží se zašifrovaný."
-            : "Klíč je uložený zašifrovaný. Nech pole prázdné, pokud ho nechceš měnit.";
+            ? "Find the key in the Azure portal on the Foundry resource under Keys and Endpoint. It is stored encrypted."
+            : "The key is stored encrypted. Leave the field empty to keep it.";
     }
 
     private string StoredKey() =>
@@ -108,9 +108,9 @@ public partial class MainWindow : Window
     {
         var form = ReadSettingsForm();
         var key = form.ApiKey ?? StoredKey();
-        var problems = form.Validate().Where(p => !p.StartsWith("Klávesová", StringComparison.Ordinal)).ToList();
+        var problems = form.Validate().Where(p => !p.StartsWith("Hotkey", StringComparison.Ordinal)).ToList();
         if (string.IsNullOrEmpty(key))
-            problems.Add("Chybí API klíč.");
+            problems.Add("The API key is missing.");
         if (problems.Count > 0)
         {
             TestResult.Text = string.Join(" ", problems);
@@ -118,7 +118,7 @@ public partial class MainWindow : Window
         }
 
         TestButton.IsEnabled = false;
-        TestResult.Text = "Zkouším…";
+        TestResult.Text = "Testing…";
         try
         {
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
@@ -130,11 +130,11 @@ public partial class MainWindow : Window
                 await ConnectionCheck.VerifyOpenAiAsync(form.Endpoint, key, _settings.Correction, cts.Token);
                 checks.Add($"korekce ({_settings.Correction.Deployment})");
             }
-            TestResult.Text = $"V pořádku: {string.Join(", ", checks)}.";
+            TestResult.Text = $"OK: {string.Join(", ", checks)}.";
         }
         catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or TaskCanceledException or InvalidOperationException or UriFormatException)
         {
-            TestResult.Text = ex is TaskCanceledException ? "Bez odpovědi do 30 s." : ex.Message;
+            TestResult.Text = ex is TaskCanceledException ? "No response within 30 s." : ex.Message;
         }
         finally
         {
@@ -158,7 +158,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
-            SaveResult.Text = $"Nepodařilo se uložit: {ex.Message}";
+            SaveResult.Text = $"Could not save: {ex.Message}";
             return;
         }
 
@@ -166,7 +166,7 @@ public partial class MainWindow : Window
         _restart();
     }
 
-    /// <summary>Zobrazí okno schované v trayi nebo ho přenese do popředí.</summary>
+    /// <summary>Shows the window hidden in the tray or brings it to the front.</summary>
     public void ShowFromTray()
     {
         if (!IsVisible)
@@ -182,22 +182,22 @@ public partial class MainWindow : Window
         var sessions = await _repo.GetRecentAsync(HistoryLimit);
 
         Tiles.Children.Clear();
-        AddTile("Diktátů", summary.Sessions.ToString("N0", Cs));
-        AddTile("Slov", summary.Words.ToString("N0", Cs));
-        AddTile("Čas diktování", Format(summary.DictationTime));
-        AddTile("Slov za minutu", summary.WordsPerMinute.ToString("N0", Cs));
-        AddTile($"Ušetřeno (vs. {_settings.Stats.TypingWpm} sl./min)", Format(summary.EstimatedTimeSaved));
-        AddTile("Latence p50", summary.LatencyP50Ms is { } p50 ? $"{p50} ms" : "–");
-        AddTile("Latence p95", summary.LatencyP95Ms is { } p95 ? $"{p95} ms" : "–");
-        AddTile("Chyb", summary.Errors.ToString("N0", Cs));
+        AddTile("Dictations", summary.Sessions.ToString("N0", Culture));
+        AddTile("Words", summary.Words.ToString("N0", Culture));
+        AddTile("Dictation time", Format(summary.DictationTime));
+        AddTile("Words per minute", summary.WordsPerMinute.ToString("N0", Culture));
+        AddTile($"Time saved (vs. {_settings.Stats.TypingWpm} wpm)", Format(summary.EstimatedTimeSaved));
+        AddTile("Latency p50", summary.LatencyP50Ms is { } p50 ? $"{p50} ms" : "–");
+        AddTile("Latency p95", summary.LatencyP95Ms is { } p95 ? $"{p95} ms" : "–");
+        AddTile("Errors", summary.Errors.ToString("N0", Culture));
         var pricing = _settings.Pricing;
-        AddTile("Náklady přepis", Money(CostEstimate.Transcription(summary, pricing), pricing.Currency),
-            $"Odhad: {Format(summary.TranscribedAudio)} zvuku × {pricing.TranscriptionPerAudioHour.ToString(Cs)} {pricing.Currency} za hodinu. "
-            + "Ceník se nastavuje v settings.json (Pricing).");
-        AddTile("Náklady korekce", Money(CostEstimate.Correction(summary, pricing), pricing.Currency),
-            $"Odhad: {summary.CorrectionInputTokens.ToString("N0", Cs)} vstupních a {summary.CorrectionOutputTokens.ToString("N0", Cs)} výstupních tokenů "
-            + $"× {pricing.CorrectionInputPerMillionTokens.ToString(Cs)} / {pricing.CorrectionOutputPerMillionTokens.ToString(Cs)} {pricing.Currency} za milion. "
-            + "U starších diktátů bez uložených tokenů jde o odhad podle počtu slov.");
+        AddTile("Transcription cost", Money(CostEstimate.Transcription(summary, pricing), pricing.Currency),
+            $"Estimate: {Format(summary.TranscribedAudio)} of audio × {pricing.TranscriptionPerAudioHour.ToString(Culture)} {pricing.Currency} per hour. "
+            + "Prices are set in settings.json (Pricing).");
+        AddTile("Correction cost", Money(CostEstimate.Correction(summary, pricing), pricing.Currency),
+            $"Estimate: {summary.CorrectionInputTokens.ToString("N0", Culture)} input and {summary.CorrectionOutputTokens.ToString("N0", Culture)} output tokens "
+            + $"× {pricing.CorrectionInputPerMillionTokens.ToString(Culture)} / {pricing.CorrectionOutputPerMillionTokens.ToString(Culture)} {pricing.Currency} per million. "
+            + "For older dictations without stored tokens, this is estimated from the word count.");
 
         var items = sessions
             .Where(s => !string.IsNullOrWhiteSpace(s.FinalText))
@@ -211,11 +211,11 @@ public partial class MainWindow : Window
 
         Diagnostics.ItemsSource = sessions.Take(DiagnosticsLimit).Select(s => new
         {
-            Time = s.StartedUtc.ToLocalTime().ToString("d.M. HH:mm:ss", Cs),
-            AudioSeconds = (s.AudioMs / 1000.0).ToString("N1", Cs),
+            Time = s.StartedUtc.ToLocalTime().ToString("g", Culture),
+            AudioSeconds = (s.AudioMs / 1000.0).ToString("N1", Culture),
             Words = s.WordsFinal,
             s.SttLatencyMs,
-            CorrectionLatencyMs = s.CorrectionLatencyMs?.ToString(Cs) ?? "",
+            CorrectionLatencyMs = s.CorrectionLatencyMs?.ToString(Culture) ?? "",
             s.TotalLatencyMs,
             Tokens = s.CorrectionInputTokens is { } i ? $"{i} / {s.CorrectionOutputTokens}" : "",
             Status = s.Status.ToString(),
@@ -227,19 +227,19 @@ public partial class MainWindow : Window
     {
         var parts = new List<string>
         {
-            s.StartedUtc.ToLocalTime().ToString("d. M. yyyy HH:mm", Cs),
-            $"nahrávka {Seconds(s.AudioMs)}",
-            $"přepis {Seconds(s.SttLatencyMs)}",
+            s.StartedUtc.ToLocalTime().ToString("g", Culture),
+            $"recording {Seconds(s.AudioMs)}",
+            $"transcription {Seconds(s.SttLatencyMs)}",
         };
         if (s.CorrectionLatencyMs is { } corr)
-            parts.Add($"korekce {Seconds(corr)}");
-        parts.Add($"{s.WordsFinal} slov");
+            parts.Add($"correction {Seconds(corr)}");
+        parts.Add($"{s.WordsFinal} words");
         if (s.Error is not null)
             parts.Add(s.Error);
 
         var final = s.FinalText!.Trim();
         var raw = s.RawText?.Trim();
-        // Původní přepis jen tam, kde ho korekce změnila.
+        // Original transcript only where correction changed it.
         return new DictationItem(s.Id, string.Join("  ·  ", parts), final,
             string.IsNullOrEmpty(raw) || raw == final ? null : raw);
     }
@@ -247,8 +247,8 @@ public partial class MainWindow : Window
     private void ShowEmpty(TextBlock target, bool empty)
     {
         target.Text = _settings.Stats.StoreText
-            ? $"Zatím žádné diktáty. Drž {string.Join(" + ", _settings.Hotkey.Keys)} a mluv."
-            : "Texty diktátů se neukládají. Zapni ukládání v záložce Nastavení.";
+            ? $"No dictations yet. Hold {string.Join(" + ", _settings.Hotkey.Keys)} and speak."
+            : "Dictation texts are not stored. Turn storing on in the Settings tab.";
         target.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -263,7 +263,7 @@ public partial class MainWindow : Window
         }
         catch (COMException)
         {
-            // Schránku drží jiná aplikace. Uživatel může kliknout znovu.
+            // Another application holds the clipboard. The user can click again.
         }
     }
 
@@ -279,7 +279,7 @@ public partial class MainWindow : Window
     private async void OnStoreTextChanged(object sender, RoutedEventArgs e)
     {
         var value = StoreText.IsChecked == true;
-        // Pipeline čte hodnotu při každém diktátu, změna platí hned.
+        // The pipeline reads the value on every dictation, so the change applies immediately.
         _settings.Stats.StoreText = value;
         try
         {
@@ -287,7 +287,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
         {
-            MessageBox.Show(this, $"Nastavení se nepodařilo uložit, po restartu se vrátí původní hodnota.\n\n{ex.Message}",
+            MessageBox.Show(this, $"The setting could not be saved; the original value returns after a restart.\n\n{ex.Message}",
                 "Tala", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         await RefreshAsync();
@@ -307,7 +307,7 @@ public partial class MainWindow : Window
         if (bounds is null || bounds.Width < MinWidth || bounds.Height < MinHeight)
             return;
 
-        // Okno musí být aspoň částečně na některém monitoru (monitor mohl být odpojen).
+        // The window must be at least partly on some monitor (a monitor may have been disconnected).
         var screen = new Rect(SystemParameters.VirtualScreenLeft, SystemParameters.VirtualScreenTop,
                               SystemParameters.VirtualScreenWidth, SystemParameters.VirtualScreenHeight);
         var titleBar = new Rect(bounds.Left, bounds.Top, bounds.Width, 32);
@@ -339,7 +339,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
         {
-            // Pozice okna je jen pohodlí.
+            // The window position is only a convenience.
         }
     }
 
@@ -363,11 +363,11 @@ public partial class MainWindow : Window
         Tiles.Children.Add(panel);
     }
 
-    /// <summary>Malé částky na tři desetinná místa, ať není všude 0,00.</summary>
+    /// <summary>Small amounts with three decimals, so they do not all show as 0.00.</summary>
     private static string Money(decimal value, string currency) =>
-        value.ToString(value < 1 ? "0.000" : "N2", Cs) + " " + currency;
+        value.ToString(value < 1 ? "0.000" : "N2", Culture) + " " + currency;
 
-    private static string Seconds(int ms) => (ms / 1000.0).ToString("0.0", Cs) + " s";
+    private static string Seconds(int ms) => (ms / 1000.0).ToString("0.0", Culture) + " s";
 
     private static string Format(TimeSpan t)
     {

@@ -9,10 +9,10 @@ public sealed class TalaSettings
 {
     public HotkeySettings Hotkey { get; set; } = new();
 
-    /// <summary>Kratší nahrávky se zahodí (náhodné ťuknutí).</summary>
+    /// <summary>Shorter recordings are discarded (accidental taps).</summary>
     public int MinRecordingMs { get; set; } = 300;
 
-    /// <summary>Strop na zpracování po puštění klávesy (STT + korekce + vložení).</summary>
+    /// <summary>Limit for processing after key release (transcription + correction + paste).</summary>
     public int ProcessingTimeoutSeconds { get; set; } = 30;
 
     public AzureSpeechSettings AzureSpeech { get; set; } = new();
@@ -23,16 +23,16 @@ public sealed class TalaSettings
     public OverlaySettings Overlay { get; set; } = new();
     public PricingSettings Pricing { get; set; } = new();
 
-    /// <summary>Pozice a velikost hlavního okna, ukládá se při zavření. null = výchozí.</summary>
+    /// <summary>Position and size of the main window, saved when it closes or hides. null = default.</summary>
     public WindowSettings? Window { get; set; }
 }
 
-/// <summary>Pozice a velikost okna v jednotkách WPF (DIP).</summary>
+/// <summary>Window position and size in WPF units (DIP).</summary>
 public sealed record WindowSettings(double Left, double Top, double Width, double Height, bool Maximized = false);
 
 /// <summary>
-/// Ceník pro odhad nákladů ve statistikách. Výchozí hodnoty podle veřejného ceníku Azure (USD, 2026-12-18):
-/// Azure Speech real-time Standard a GPT-6 Luna Global, krátký kontext.
+/// Price list for cost estimates in the statistics. Defaults follow the public Azure price list (USD, 2026-12-18):
+/// Azure Speech real-time Standard and GPT-6 Luna Global, short context.
 /// </summary>
 public sealed class PricingSettings
 {
@@ -45,8 +45,8 @@ public sealed class PricingSettings
 public sealed class OverlaySettings
 {
     /// <summary>
-    /// Levý horní roh overlay ve fyzických pixelech obrazovky. Ukládá se po přetažení myší.
-    /// null = výchozí pozice (střed dole nad taskbarem).
+    /// Top left corner of the overlay in physical screen pixels. Saved after dragging with the mouse.
+    /// null = default position (bottom center above the taskbar).
     /// </summary>
     public int? X { get; set; }
     public int? Y { get; set; }
@@ -55,13 +55,13 @@ public sealed class OverlaySettings
 public sealed class HotkeySettings
 {
     /// <summary>
-    /// Klávesy, které se drží současně (push-to-talk). Výchozí Ctrl+Alt jako v původní Python verzi.
-    /// Ctrl, Alt, Shift, Win (i LCtrl, RAlt...), F1 až F24, Space, CapsLock, ScrollLock, Pause, Insert, Apps
-    /// nebo virtual-key kód. Jedna klávesa: např. ["RCtrl"].
+    /// Keys held together (push-to-talk). Default Ctrl+Alt as in the original Python version.
+    /// Ctrl, Alt, Shift, Win (also LCtrl, RAlt...), F1 to F24, Space, CapsLock, ScrollLock, Pause, Insert, Apps
+    /// or a virtual-key code. A single key, e.g. ["RCtrl"].
     /// </summary>
     public List<string> Keys { get; set; } = ["Ctrl", "Alt"];
 
-    /// <summary>true = klávesa se nepropustí do ostatních aplikací. Platí jen pro jednu klávesu, ne pro kombinaci.</summary>
+    /// <summary>true = the key is not passed to other applications. Applies to a single key only, not to a chord.</summary>
     public bool Suppress { get; set; }
 }
 
@@ -71,13 +71,13 @@ public sealed class AzureSpeechSettings
     public string Key { get; set; } = "";
     public string Language { get; set; } = "cs-CZ";
 
-    /// <summary>Odborné termíny uživatele, které má rozpoznávání preferovat (dostává je i korekce). Vyplňují se v Nastavení.</summary>
+    /// <summary>The user's domain terms that recognition should prefer (correction receives them too). Edited in Settings.</summary>
     public List<string> PhraseList { get; set; } = [];
 }
 
 public sealed class AzureOpenAiSettings
 {
-    /// <summary>Např. https://moje-foundry.openai.azure.com (funguje i *.cognitiveservices.azure.com)</summary>
+    /// <summary>E.g. https://my-foundry.openai.azure.com (*.cognitiveservices.azure.com works too)</summary>
     public string Endpoint { get; set; } = "";
     public string ApiKey { get; set; } = "";
 }
@@ -86,13 +86,13 @@ public sealed class CorrectionSettings
 {
     public bool Enabled { get; set; } = true;
 
-    /// <summary>Název deploymentu v Azure OpenAI (endpoint a klíč se berou z AzureOpenAi).</summary>
+    /// <summary>Azure OpenAI deployment name (endpoint and key come from AzureOpenAi).</summary>
     public string Deployment { get; set; } = "gpt-6-luna";
 
-    /// <summary>null = parametr se neposílá. GPT-6 Luna přijímá none/low/medium/high/xhigh, "minimal" odmítne s HTTP 400.</summary>
+    /// <summary>null = the parameter is not sent. GPT-6 Luna accepts none/low/medium/high/xhigh and rejects "minimal" with HTTP 400.</summary>
     public string? ReasoningEffort { get; set; } = "none";
 
-    /// <summary>Kratší text se nekoriguje, nevyplatí se čekat.</summary>
+    /// <summary>Shorter text is not corrected, it is not worth the wait.</summary>
     public int MinWords { get; set; } = 3;
 
     public string SystemPrompt { get; set; } = DefaultPrompts.Correction;
@@ -100,24 +100,31 @@ public sealed class CorrectionSettings
 
 public sealed class InjectionSettings
 {
-    /// <summary>Jak dlouho po Ctrl+V čekat, než se obnoví původní schránka.</summary>
+    /// <summary>
+    /// true = the dictated text stays in the clipboard after pasting (as in the Python version), so it can be pasted
+    /// again when the focus was not in a text field. false = the original clipboard text is restored.
+    /// </summary>
+    public bool KeepTextInClipboard { get; set; } = true;
+
+    /// <summary>How long to wait after Ctrl+V before the original clipboard is restored (only with KeepTextInClipboard = false).</summary>
     public int ClipboardRestoreDelayMs { get; set; } = 250;
 
-    /// <summary>Mezera za vloženým textem, aby šlo diktovat navazující věty.</summary>
+    /// <summary>Space after the pasted text so that following sentences can be dictated.</summary>
     public bool AppendTrailingSpace { get; set; } = true;
 }
 
 public sealed class StatsSettings
 {
-    /// <summary>Ukládat i přepsaný text do SQLite. Výchozí ne.</summary>
+    /// <summary>Also store the transcribed text in SQLite. Off by default.</summary>
     public bool StoreText { get; set; }
 
-    /// <summary>Referenční rychlost psaní pro odhad ušetřeného času.</summary>
+    /// <summary>Reference typing speed for the time-saved estimate.</summary>
     public int TypingWpm { get; set; } = 40;
 }
 
 public static class DefaultPrompts
 {
+    // The prompt stays in Czech: an English version made the model normalize colloquial Czech and invent words (benchmark 2026-12-18).
     public const string Correction =
         """
         Jsi korektor přepisu diktovaného textu v češtině.
@@ -135,8 +142,8 @@ public static class DefaultPrompts
         """;
 
     /// <summary>
-    /// Připojí k promptu korekce odborné termíny uživatele (stejné jako phrase list pro Speech),
-    /// aby je korekce psala ve správné podobě i tam, kde je přepis zkomolil.
+    /// Appends the user's domain terms (the same as the Speech phrase list) to the correction prompt,
+    /// so correction writes them correctly even where the transcript garbled them.
     /// </summary>
     public static string WithTerms(string systemPrompt, IEnumerable<string> terms)
     {
@@ -167,14 +174,14 @@ public static class SettingsStore
     public static string SettingsPath => Path.Combine(DataDirectory, "settings.json");
     public static string DatabasePath => Path.Combine(DataDirectory, "stats.db");
 
-    /// <summary>Načte nastavení. Pokud soubor neexistuje, vytvoří ho s výchozími hodnotami.</summary>
+    /// <summary>Loads the settings. If the file does not exist, creates an empty one.</summary>
     public static TalaSettings Load(string? path = null)
     {
         path ??= SettingsPath;
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
 
-        // Soubor obsahuje jen hodnoty odlišné od výchozích, aby se změny výchozích hodnot v kódu projevily.
-        // Prázdný soubor vznikne kvůli tlačítku "Otevřít settings.json".
+        // The file holds only values that differ from the defaults, so changes to defaults in code take effect.
+        // An empty file is created for the "Open settings.json" button.
         if (!File.Exists(path))
         {
             File.WriteAllText(path, "{\n}\n");
@@ -185,12 +192,12 @@ public static class SettingsStore
         return JsonSerializer.Deserialize<TalaSettings>(json, Options) ?? new TalaSettings();
     }
 
-    /// <summary>Předpona zašifrovaných hodnot v settings.json.</summary>
+    /// <summary>Prefix of encrypted values in settings.json.</summary>
     public const string ProtectedPrefix = "dpapi:";
 
     /// <summary>
-    /// Dešifruje klíče v načteném nastavení. Klíče uložené v plain textu (vložené do souboru ručně)
-    /// v souboru zašifruje, v paměti zůstanou čitelné.
+    /// Decrypts the keys in loaded settings. Keys stored as plain text (pasted into the file by hand)
+    /// are encrypted in the file and stay readable in memory.
     /// </summary>
     public static void UnprotectSecrets(TalaSettings settings, ISecretProtector protector, string? path = null)
     {
@@ -226,7 +233,7 @@ public static class SettingsStore
         }
     }
 
-    /// <summary>Vrátí objekt dané části souboru, chybějící založí.</summary>
+    /// <summary>Returns the object of a file section, creating it when missing.</summary>
     internal static JsonObject Section(JsonObject root, string name)
     {
         if (root[name] is JsonObject section)
@@ -236,7 +243,7 @@ public static class SettingsStore
         return section;
     }
 
-    /// <summary>Uloží pozici overlay (null = výchozí pozice).</summary>
+    /// <summary>Saves the overlay position (null = default position).</summary>
     public static void SaveOverlayPosition(int? x, int? y, string? path = null) =>
         Patch(root =>
         {
@@ -250,7 +257,7 @@ public static class SettingsStore
                 };
         }, path);
 
-    /// <summary>Uloží pozici a velikost hlavního okna (null = výchozí).</summary>
+    /// <summary>Saves the main window position and size (null = default).</summary>
     public static void SaveWindowBounds(WindowSettings? bounds, string? path = null) =>
         Patch(root =>
         {
@@ -260,7 +267,7 @@ public static class SettingsStore
                 root[nameof(TalaSettings.Window)] = JsonSerializer.SerializeToNode(bounds, Options);
         }, path);
 
-    /// <summary>Zapne nebo vypne ukládání textů diktátů. Ostatní hodnoty v části Stats zůstanou.</summary>
+    /// <summary>Turns storing of dictation texts on or off. Other values in the Stats section stay.</summary>
     public static void SaveStoreText(bool storeText, string? path = null) =>
         Patch(root =>
         {
@@ -268,9 +275,9 @@ public static class SettingsStore
         }, path);
 
     /// <summary>
-    /// Upraví jen danou část souboru a zbytek nechá, jak je. Zápis celého nastavení by do souboru dal
-    /// i výchozí hodnoty (např. prompt korekce) a jejich pozdější změny v kódu by se už neprojevily.
-    /// Komentáře v souboru se při zápisu ztratí.
+    /// Changes only the given part of the file and leaves the rest as it is. Writing the whole settings object
+    /// would also store default values (e.g. the correction prompt) and later changes to them in code would not apply.
+    /// Comments in the file are lost on write.
     /// </summary>
     internal static void Patch(Action<JsonObject> change, string? path)
     {

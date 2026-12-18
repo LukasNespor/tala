@@ -5,9 +5,9 @@ using Tala.Core.Abstractions;
 namespace Tala.App.Interop;
 
 /// <summary>
-/// Šifruje klíče přes Windows DPAPI pod účtem přihlášeného uživatele. Dešifrovat je jde jen
-/// pod stejným účtem na stejném stroji, zkopírovaný settings.json jinde nefunguje.
-/// Soubor je sdílený s tools/Tala.Bench.
+/// Encrypts keys with Windows DPAPI under the signed-in user account. They can be decrypted only
+/// under the same account on the same machine; a copied settings.json does not work elsewhere.
+/// The file is shared with tools/Tala.Bench.
 /// </summary>
 public sealed class DpapiSecretProtector : ISecretProtector
 {
@@ -25,7 +25,7 @@ public sealed class DpapiSecretProtector : ISecretProtector
         catch (Exception ex) when (ex is CryptographicException or FormatException)
         {
             throw new InvalidOperationException(
-                "Klíč v nastavení nejde dešifrovat (soubor je z jiného účtu nebo stroje). Zadej klíč znovu v Nastavení.", ex);
+                "The key in the settings cannot be decrypted (the file comes from another account or machine). Enter the key again in Settings.", ex);
         }
     }
 }

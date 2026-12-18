@@ -8,8 +8,8 @@ using Tala.Core.Settings;
 namespace Tala.Core.Providers;
 
 /// <summary>
-/// Streamující přepis přes Azure Speech (continuous recognition).
-/// Věty se rozpoznávají už během mluvení, po puštění klávesy se dopracuje jen poslední úsek.
+/// Streaming transcription with Azure Speech (continuous recognition).
+/// Sentences are recognized while speaking; after key release only the last segment is finished.
 /// </summary>
 public sealed class AzureSpeechToText(AzureSpeechSettings settings) : ISpeechToText
 {
@@ -18,11 +18,11 @@ public sealed class AzureSpeechToText(AzureSpeechSettings settings) : ISpeechToT
     public async Task<ITranscriptionSession> StartSessionAsync(AudioFormat format, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(settings.Key))
-            throw new InvalidOperationException("Chybí AzureSpeech.Key v settings.json.");
+            throw new InvalidOperationException("AzureSpeech.Key is missing in settings.json.");
 
         var config = SpeechConfig.FromSubscription(settings.Key, settings.Region);
         config.SpeechRecognitionLanguage = settings.Language;
-        // Detailed kvůli lexikální podobě (NBest[0].Lexical), kterou dostává korekce.
+        // Detailed for the lexical form (NBest[0].Lexical) that correction receives.
         config.OutputFormat = OutputFormat.Detailed;
 
         var streamFormat = AudioStreamFormat.GetWaveFormatPCM(
@@ -68,7 +68,7 @@ public sealed class AzureSpeechToText(AzureSpeechSettings settings) : ISpeechToT
                 lock (_display)
                 {
                     Append(_display, e.Result.Text);
-                    // Úsek bez lexikální podoby nesmí z korekce zmizet, doplní se jeho Display.
+                    // A segment without a lexical form must not disappear from correction; its Display is used instead.
                     Append(_lexical, lexical ?? e.Result.Text);
                 }
             };
@@ -87,7 +87,7 @@ public sealed class AzureSpeechToText(AzureSpeechSettings settings) : ISpeechToT
 
         public async Task<Transcript> CompleteAsync(CancellationToken ct)
         {
-            // Zavření push streamu = konec audia. SDK dorozpozná zbytek a vyvolá SessionStopped.
+            // Closing the push stream = end of audio. The SDK finishes recognition and raises SessionStopped.
             _push.Close();
             await _stopped.Task.WaitAsync(ct);
             await _recognizer.StopContinuousRecognitionAsync();
@@ -106,7 +106,7 @@ public sealed class AzureSpeechToText(AzureSpeechSettings settings) : ISpeechToT
             sb.Append(text.Trim());
         }
 
-        /// <summary>Lexikální podoba z detailního JSON výsledku. Když chybí, vrátí null a korekce dostane Display.</summary>
+        /// <summary>Lexical form from the detailed JSON result. Returns null when missing, and correction gets Display.</summary>
         private static string? ReadLexical(SpeechRecognitionResult result)
         {
             var json = result.Properties.GetProperty(PropertyId.SpeechServiceResponse_JsonResult);

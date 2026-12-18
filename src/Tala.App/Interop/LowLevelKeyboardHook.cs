@@ -5,20 +5,20 @@ using static Tala.App.Interop.NativeMethods;
 namespace Tala.App.Interop;
 
 /// <summary>
-/// Globální push-to-talk hook (WH_KEYBOARD_LL) nad klávesovou kombinací, např. Ctrl+Alt.
-/// Logiku kombinace řeší <see cref="HotkeyChord"/>, hook jen filtruje a předává události kláves.
-/// Musí být vytvořen na vlákně s message loopem (WPF UI vlákno).
-/// Callback musí být rychlý: Windows hook potichu odpojí, pokud překročí LowLevelHooksTimeout.
-/// Proto se události jen přeposílají a práce se dělá jinde.
+/// Global push-to-talk hook (WH_KEYBOARD_LL) for a key chord, e.g. Ctrl+Alt.
+/// The chord logic is in <see cref="HotkeyChord"/>; the hook only filters and forwards key events.
+/// Must be created on a thread with a message loop (the WPF UI thread).
+/// The callback must be fast: Windows silently removes the hook if it exceeds LowLevelHooksTimeout.
+/// So events are only forwarded and the work happens elsewhere.
 /// </summary>
 public sealed class LowLevelKeyboardHook : IDisposable
 {
     private readonly HotkeyChord _chord;
     private readonly bool _suppress;
-    private readonly LowLevelKeyboardProc _proc; // držet referenci, jinak ji GC uklidí a hook spadne
+    private readonly LowLevelKeyboardProc _proc; // keep a reference, otherwise the GC collects it and the hook crashes
     private IntPtr _hook;
 
-    /// <param name="suppress">Potlačit klávesu pro ostatní aplikace. Jen u jedné klávesy, modifikátory by přestaly fungovat všude.</param>
+    /// <param name="suppress">Suppress the key for other applications. Single key only, otherwise modifiers would stop working everywhere.</param>
     public LowLevelKeyboardHook(HotkeyChord chord, bool suppress)
     {
         _chord = chord;
@@ -39,11 +39,11 @@ public sealed class LowLevelKeyboardHook : IDisposable
 
         var data = Marshal.PtrToStructure<KBDLLHOOKSTRUCT>(lParam);
 
-        // Vlastní SendInput (Ctrl+V) a jiné syntetické vstupy přeskočit.
+        // Skip our own SendInput (Ctrl+V) and other synthetic input.
         if ((data.flags & LLKHF_INJECTED) != 0)
             return CallNextHookEx(_hook, nCode, wParam, lParam);
 
-        // AltGr posílá falešný levý Ctrl. Bez tohoto filtru by psaní @ nebo { (AltGr+V, AltGr+B) spustilo Ctrl+Alt.
+        // AltGr sends a fake left Ctrl. Without this filter, typing @ or { (AltGr+V, AltGr+B on a Czech layout) would trigger Ctrl+Alt.
         if (data.vkCode == VK_LCONTROL && data.scanCode == ALTGR_FAKE_LCONTROL_SCANCODE)
             return CallNextHookEx(_hook, nCode, wParam, lParam);
 

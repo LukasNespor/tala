@@ -23,7 +23,7 @@ public enum SessionStatus
     Error,
 }
 
-/// <summary>Jeden diktát. Latence se měří od puštění klávesy.</summary>
+/// <summary>One dictation. Latency is measured from key release.</summary>
 public sealed record DictationSession
 {
     public long Id { get; init; }
@@ -39,14 +39,14 @@ public sealed record DictationSession
     public required SessionStatus Status { get; init; }
     public string? Error { get; init; }
 
-    /// <summary>Text se ukládá jen při Stats.StoreText = true.</summary>
+    /// <summary>Text is stored only with Stats.StoreText = true.</summary>
     public string? RawText { get; init; }
 
-    /// <summary>Lexikální podoba přepisu, která šla do korekce (jen u poskytovatelů, kteří ji mají).</summary>
+    /// <summary>Lexical form of the transcript sent to correction (only for providers that have it).</summary>
     public string? LexicalText { get; init; }
     public string? FinalText { get; init; }
 
-    /// <summary>Tokeny korekce podle odpovědi API (null = korekce neproběhla nebo je starší záznam).</summary>
+    /// <summary>Correction tokens from the API response (null = no correction or an older record).</summary>
     public int? CorrectionInputTokens { get; init; }
     public int? CorrectionOutputTokens { get; init; }
 }
@@ -58,25 +58,25 @@ public sealed record StatsSummary
     public TimeSpan DictationTime { get; init; }
     public double WordsPerMinute { get; init; }
 
-    /// <summary>Odhad: čas psaní na klávesnici (TypingWpm) minus čas diktování a čekání na výsledek.</summary>
+    /// <summary>Estimate: typing time on a keyboard (TypingWpm) minus dictation time and waiting for the result.</summary>
     public TimeSpan EstimatedTimeSaved { get; init; }
 
     public int? LatencyP50Ms { get; init; }
     public int? LatencyP95Ms { get; init; }
     public int Errors { get; init; }
 
-    /// <summary>Všechen zvuk odeslaný do přepisu, i u prázdných a chybných diktátů (účtuje se taky).</summary>
+    /// <summary>All audio sent for transcription, including empty and failed dictations (billed as well).</summary>
     public TimeSpan TranscribedAudio { get; init; }
 
-    /// <summary>Tokeny korekce. U záznamů bez uložených tokenů odhad, viz <see cref="CostEstimate"/>.</summary>
+    /// <summary>Correction tokens. Estimated for records without stored tokens, see <see cref="CostEstimate"/>.</summary>
     public long CorrectionInputTokens { get; init; }
     public long CorrectionOutputTokens { get; init; }
 }
 
-/// <summary>Odhad nákladů podle ceníku v nastavení (Pricing).</summary>
+/// <summary>Cost estimate from the price list in the settings (Pricing).</summary>
 public static class CostEstimate
 {
-    /// <summary>Odhad pro starší záznamy bez tokenů: pevný prompt korekce a tokeny na slovo (změřeno 2026-12-18 na GPT-6 Luna).</summary>
+    /// <summary>Estimate for older records without tokens: fixed correction prompt and tokens per word (measured 2026-12-18 on GPT-6 Luna).</summary>
     public const int PromptTokens = 455;
     public const double InputTokensPerWord = 1.5;
     public const double OutputTokensPerWord = 2;

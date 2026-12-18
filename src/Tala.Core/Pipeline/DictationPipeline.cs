@@ -7,10 +7,10 @@ using Tala.Core.Text;
 namespace Tala.Core.Pipeline;
 
 /// <summary>
-/// Push-to-talk pipeline: stisk → nahrávání (audio teče do STT už během držení klávesy),
-/// puštění → finální přepis → korekce → vložení → statistiky.
-/// Nezávisí na UI, volání BeginRecording/EndRecordingAsync může přijít z libovolného vlákna.
-/// Události se vyvolávají na vlákně, kde zrovna pipeline běží. UI si je musí přehodit na svůj dispatcher.
+/// Push-to-talk pipeline: press → recording (audio streams to STT while the key is held),
+/// release → final transcript → correction → paste → statistics.
+/// Independent of the UI; BeginRecording/EndRecordingAsync may be called from any thread.
+/// Events are raised on whatever thread the pipeline runs on. The UI must marshal them to its dispatcher.
 /// </summary>
 public sealed class DictationPipeline : IDisposable
 {
@@ -55,7 +55,7 @@ public sealed class DictationPipeline : IDisposable
     public event EventHandler<DictationStateChangedEventArgs>? StateChanged;
     public event EventHandler<DictationSession>? SessionCompleted;
 
-    /// <summary>Stisk klávesy. Ignoruje se, pokud se ještě zpracovává předchozí diktát.</summary>
+    /// <summary>Key press. Ignored while the previous dictation is still being processed.</summary>
     public void BeginRecording()
     {
         Recording rec;
@@ -69,15 +69,15 @@ public sealed class DictationPipeline : IDisposable
             _state = DictationState.Recording;
         }
 
-        // Audio se začne bufferovat okamžitě. Spojení s STT se navazuje paralelně
-        // a nahromaděné audio se do něj dopumpuje, jakmile je připravené.
+        // Audio is buffered immediately. The STT connection is opened in parallel
+        // and the buffered audio is pumped into it once it is ready.
         rec.SessionTask = StartSessionAndPumpAsync(rec);
         _capturing = rec;
         _audio.Start();
         Raise(DictationState.Recording);
     }
 
-    /// <summary>Puštění klávesy.</summary>
+    /// <summary>Key release.</summary>
     public async Task EndRecordingAsync()
     {
         Recording rec;
@@ -99,7 +99,7 @@ public sealed class DictationPipeline : IDisposable
         }
         catch (TimeoutException)
         {
-            // Zařízení nepotvrdilo zastavení, pokračujeme s tím, co dorazilo.
+            // The device did not confirm the stop; continue with what has arrived.
         }
         _capturing = null;
         rec.Audio.Writer.TryComplete();
@@ -141,7 +141,7 @@ public sealed class DictationPipeline : IDisposable
             if (raw.Length == 0)
             {
                 status = SessionStatus.Empty;
-                Raise(DictationState.Done, "Nic nerozpoznáno");
+                Raise(DictationState.Done, "Nothing recognized");
             }
             else
             {
@@ -153,8 +153,8 @@ public sealed class DictationPipeline : IDisposable
                     var corrStart = _time.GetTimestamp();
                     try
                     {
-                        // Korekce dostává lexikální podobu (čísla slovy, správné tvary) a sama rozhodne,
-                        // co napsat číslicemi. Když selže, vloží se Display, který má aspoň interpunkci.
+                        // Correction receives the lexical form (numbers as words, correct inflection) and decides itself
+                        // what to write as digits. If it fails, Display is pasted, which at least has punctuation.
                         var input = string.IsNullOrWhiteSpace(lexical) ? raw : lexical;
                         var correction = await _corrector.CorrectAsync(input, ct);
                         inputTokens = correction.InputTokens;
@@ -165,21 +165,21 @@ public sealed class DictationPipeline : IDisposable
                     }
                     catch (Exception ex) when (!timeout.IsCancellationRequested)
                     {
-                        // Korekce je nadstavba. Když selže, vloží se surový přepis a chyba se jen zaznamená.
-                        error = $"Korekce selhala: {ex.Message}";
+                        // Correction is an add-on. If it fails, the raw transcript is pasted and the error is only recorded.
+                        error = $"Correction failed: {ex.Message}";
                     }
                     corrMs = ElapsedMs(corrStart);
                 }
 
                 var toInject = _settings.Injection.AppendTrailingSpace ? final + " " : final;
                 await _injector.InjectAsync(toInject, ct);
-                Raise(DictationState.Done, error is null ? null : "Vloženo bez korekce");
+                Raise(DictationState.Done, error is null ? null : "Pasted without correction");
             }
         }
         catch (Exception ex)
         {
             status = SessionStatus.Error;
-            error = timeout.IsCancellationRequested ? "Vypršel časový limit zpracování" : ex.Message;
+            error = timeout.IsCancellationRequested ? "Processing timed out" : ex.Message;
             Raise(DictationState.Error, error);
         }
         finally
@@ -215,7 +215,7 @@ public sealed class DictationPipeline : IDisposable
         }
         catch
         {
-            // Statistiky nesmí shodit diktování.
+            // Statistics must not break dictation.
         }
 
         SessionCompleted?.Invoke(this, record);
@@ -223,7 +223,7 @@ public sealed class DictationPipeline : IDisposable
 
     private async Task<ITranscriptionSession> StartSessionAndPumpAsync(Recording rec)
     {
-        // Vlastní vlákno, ať se navázání spojení neprovádí synchronně ve volajícím (hook callback).
+        // Own thread, so the connection is not opened synchronously in the caller (hook callback).
         await Task.Yield();
 
         var session = await _stt.StartSessionAsync(_audio.Format, rec.Cts.Token);
@@ -245,7 +245,7 @@ public sealed class DictationPipeline : IDisposable
     {
         var rec = _capturing;
 
-        // Buffer z capture zařízení se recykluje, proto kopie.
+        // The capture device recycles its buffer, hence the copy.
         rec?.Audio.Writer.TryWrite(e.Data.ToArray());
     }
 
@@ -258,7 +258,7 @@ public sealed class DictationPipeline : IDisposable
         }
         catch
         {
-            // Zrušená session, chyby nás nezajímají.
+            // Cancelled session, errors do not matter.
         }
         finally
         {

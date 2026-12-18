@@ -5,11 +5,11 @@ using Tala.Core.Input;
 namespace Tala.Core.Settings;
 
 /// <summary>
-/// Část nastavení, kterou jde upravit v okně aplikace. Ostatní hodnoty zůstávají jen v settings.json.
-/// Jeden klíč z Foundry (AIServices) slouží pro Azure Speech i Azure OpenAI.
+/// The part of the settings that can be edited in the app window. Other values live only in settings.json.
+/// One Foundry (AIServices) key serves both Azure Speech and Azure OpenAI.
 /// </summary>
-/// <param name="ApiKey">null = ponechat uložený klíč.</param>
-/// <param name="Terms">Odborné termíny: phrase list pro Azure Speech, dostává je i korekce.</param>
+/// <param name="ApiKey">null = keep the stored key.</param>
+/// <param name="Terms">Domain terms: the Azure Speech phrase list, also sent to correction.</param>
 public sealed record EditableSettings(
     string Endpoint,
     string? ApiKey,
@@ -26,38 +26,38 @@ public sealed record EditableSettings(
         s.Hotkey.Keys,
         s.Hotkey.Suppress);
 
-    /// <summary>Rozdělí text na termíny: po řádcích nebo čárkách, bez prázdných a duplicit.</summary>
+    /// <summary>Splits text into terms by lines or commas, without empty entries and duplicates.</summary>
     public static IReadOnlyList<string> ParseTerms(string text) =>
         text.Split(['\n', '\r', ',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-    /// <summary>Rozdělí zkratku zapsanou jako "Ctrl + Alt".</summary>
+    /// <summary>Splits a hotkey written as "Ctrl + Alt".</summary>
     public static IReadOnlyList<string> ParseHotkey(string text) =>
         text.Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
 
     public static string FormatHotkey(IEnumerable<string> keys) => string.Join(" + ", keys);
 
-    /// <summary>Chyby ve vyplněných hodnotách (prázdný seznam = lze uložit).</summary>
+    /// <summary>Problems with the entered values (empty list = can be saved).</summary>
     public IReadOnlyList<string> Validate()
     {
         var problems = new List<string>();
         if (!IsValidEndpoint(Endpoint))
-            problems.Add("Endpoint musí být adresa https://…, např. https://moje-foundry.openai.azure.com.");
+            problems.Add("The endpoint must be an https://… address, e.g. https://my-foundry.openai.azure.com.");
         if (!IsValidRegion(SpeechRegion))
-            problems.Add("Region musí být název oblasti Azure, např. swedencentral.");
+            problems.Add("The region must be an Azure region name, e.g. swedencentral.");
         try
         {
             HotkeyChord.Parse(HotkeyKeys);
         }
         catch (FormatException ex)
         {
-            problems.Add($"Klávesová zkratka: {ex.Message}");
+            problems.Add($"Hotkey: {ex.Message}");
         }
         return problems;
     }
 
-    /// <summary>Zapíše hodnoty do settings.json, zbytek souboru nechá. Klíč uloží zašifrovaný.</summary>
+    /// <summary>Writes the values to settings.json and leaves the rest of the file. The key is stored encrypted.</summary>
     public void Save(ISecretProtector protector, string? path = null) =>
         SettingsStore.Patch(root =>
         {
@@ -79,22 +79,22 @@ public sealed record EditableSettings(
             }
         }, path);
 
-    /// <summary>Co chybí, aby šlo diktovat (prázdný seznam = nastavení je úplné).</summary>
+    /// <summary>What is missing for dictation to work (empty list = settings are complete).</summary>
     public static IReadOnlyList<string> MissingForDictation(TalaSettings s)
     {
         var problems = new List<string>();
         var needsOpenAi = s.Correction.Enabled;
 
         if (string.IsNullOrWhiteSpace(s.AzureSpeech.Key) || (needsOpenAi && string.IsNullOrWhiteSpace(s.AzureOpenAi.ApiKey)))
-            problems.Add("Chybí API klíč.");
+            problems.Add("The API key is missing.");
         if (needsOpenAi && !IsValidEndpoint(s.AzureOpenAi.Endpoint))
-            problems.Add("Chybí endpoint Azure OpenAI.");
+            problems.Add("The Azure OpenAI endpoint is missing.");
         if (string.IsNullOrWhiteSpace(s.AzureSpeech.Region))
-            problems.Add("Chybí region Azure Speech.");
+            problems.Add("The Azure Speech region is missing.");
         return problems;
     }
 
-    /// <summary>Region se skládá do adresy, proto jen malá písmena a číslice.</summary>
+    /// <summary>The region becomes part of a URL, so only lowercase letters and digits are allowed.</summary>
     public static bool IsValidRegion(string value) =>
         value.Trim() is { Length: > 0 } r && r.All(c => c is >= 'a' and <= 'z' or >= '0' and <= '9');
 

@@ -2,7 +2,7 @@ namespace Tala.Core.Text;
 
 public static class WordCounter
 {
-    /// <summary>Počítá tokeny oddělené bílými znaky, které obsahují aspoň jedno písmeno nebo číslici.</summary>
+    /// <summary>Counts whitespace-separated tokens that contain at least one letter or digit.</summary>
     public static int Count(string? text)
     {
         if (string.IsNullOrWhiteSpace(text))

@@ -2,10 +2,10 @@ using Tala.Core.Settings;
 
 namespace Tala.Core.Providers;
 
-/// <summary>Ověření klíče a endpointu z okna nastavení, ještě před uložením.</summary>
+/// <summary>Verifies the key and endpoint from the settings window before saving.</summary>
 public static class ConnectionCheck
 {
-    /// <summary>Vydání tokenu Azure Speech: ověří klíč a region, nic nepřepisuje.</summary>
+    /// <summary>Issues an Azure Speech token: verifies the key and region without transcribing anything.</summary>
     public static async Task VerifySpeechAsync(string region, string key, CancellationToken ct)
     {
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
@@ -19,10 +19,10 @@ public static class ConnectionCheck
             throw new HttpRequestException($"Azure Speech {(int)response.StatusCode} {response.ReasonPhrase}");
     }
 
-    /// <summary>Krátká korekce přes nastavený deployment: ověří endpoint, klíč i název deploymentu.</summary>
+    /// <summary>A short correction through the configured deployment: verifies the endpoint, key and deployment name.</summary>
     public static async Task VerifyOpenAiAsync(string endpoint, string key, CorrectionSettings correction, CancellationToken ct)
     {
         using var client = new AzureOpenAiClient(new AzureOpenAiSettings { Endpoint = endpoint.Trim(), ApiKey = key });
-        await new AzureOpenAiCorrector(client, correction).CorrectAsync("zkouška spojení", ct);
+        await new AzureOpenAiCorrector(client, correction).CorrectAsync("connection test", ct);
     }
 }

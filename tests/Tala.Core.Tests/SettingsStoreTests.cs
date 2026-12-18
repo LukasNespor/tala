@@ -17,7 +17,7 @@ public class SettingsStoreTests : IDisposable
         File.WriteAllText(_path,
             """
             {
-              // komentář
+              // comment
               "Hotkey": { "Keys": ["Ctrl", "Alt"] },
               "AzureSpeech": { "Key": "tajne" },
             }
@@ -30,7 +30,7 @@ public class SettingsStoreTests : IDisposable
         Assert.Equal(840, (int)root["Overlay"]!["Y"]!);
         Assert.Equal("tajne", (string)root["AzureSpeech"]!["Key"]!);
 
-        // Výchozí hodnoty (např. prompt korekce) se do souboru nezapíšou, jinak by se zapekly.
+        // Default values (e.g. the correction prompt) are not written to the file, otherwise they would get baked in.
         Assert.False(root.ContainsKey("Correction"));
 
         var loaded = SettingsStore.Load(_path);
@@ -109,7 +109,7 @@ public class SettingsStoreTests : IDisposable
         Assert.Contains("\"dpapi:zyx\"", json);
         Assert.Contains("swedencentral", json);
 
-        // Druhé načtení dešifruje a soubor už nemění.
+        // The second load decrypts and no longer changes the file.
         var again = SettingsStore.Load(_path);
         SettingsStore.UnprotectSecrets(again, new ReverseProtector(), _path);
         Assert.Equal("abc", again.AzureSpeech.Key);

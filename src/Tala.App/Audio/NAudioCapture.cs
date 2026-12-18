@@ -3,7 +3,7 @@ using Tala.Core.Abstractions;
 
 namespace Tala.App.Audio;
 
-/// <summary>Zachytávání z výchozího mikrofonu, 16 kHz mono PCM, bloky po 50 ms.</summary>
+/// <summary>Capture from the default microphone, 16 kHz mono PCM, 50 ms blocks.</summary>
 public sealed class NAudioCapture : IAudioCapture
 {
     private readonly WaveInEvent _waveIn;
@@ -38,7 +38,7 @@ public sealed class NAudioCapture : IAudioCapture
         if (!_running) return Task.CompletedTask;
         _running = false;
 
-        // RecordingStopped přijde až po posledním DataAvailable.
+        // RecordingStopped arrives only after the last DataAvailable.
         var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         void Handler(object? s, StoppedEventArgs e)
         {

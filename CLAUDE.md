@@ -1,48 +1,50 @@
-# Tala (Windows) – kontext pro Claude Code
+# Tala (Windows): context for Claude Code
 
-Push-to-talk diktování pro Windows: držení klávesy → nahrávání → přepis přes Azure → volitelná LLM korekce → vložení textu do aktivního okna. Přepis původní Python verze Tala (faster-whisper + Azure OpenAI) do .NET, pouze pro Windows. Původní Python verze je v historii tohoto repozitáře (poslední commit před přepisem `9662928`) a slouží jen jako reference.
+Push-to-talk dictation for Windows: hold keys → record → transcribe with Azure → optional LLM correction → paste the text into the active window. A rewrite of the original Python version of Tala (faster-whisper + Azure OpenAI) in .NET, Windows only. The Python version is in the history of this repository (last commit before the rewrite: `9662928`) and serves only as a reference.
 
-Architektura, nastavení a známá omezení jsou v `README.md`. Tento soubor popisuje rozhodnutí a stav.
+Architecture, settings and known limitations are in `README.md`. This file records decisions and status.
 
-## Rozhodnutí (neměnit bez důvodu)
+## Decisions (do not change without a reason)
 
-- **.NET 10 + WPF**, ne WinUI 3 (průhledné click-through okno, které nekrade fokus) ani Python UI (bylo pomalé).
-- **Tala.Core je bez UI a bez Windows závislostí.** Pipeline jde testovat bez oken. Win32 věci (hook, SendInput, schránka, NAudio) patří do `Tala.App`.
-- **Přepis jen přes Azure Speech** (streaming, za rozhraním `ISpeechToText` kvůli testům). Dávkový přepis přes Azure OpenAI (`gpt-transcribe`, `gpt-4o-mini-transcribe`) byl odstraněn 2026-12-18: po puštění klávesy 0,6 až 1,1 s místo 0,3 s a bez lexikální podoby.
-- **Azure OpenAI se volá přes HttpClient**, ne přes SDK, aby byl request vidět a nezávisel na verzi SDK. Chat přes v1 API (`/openai/v1/chat/completions`). Pozor: v1 `/audio/transcriptions` vracel na AIServices resource `DeploymentNotFound`, fungovala jen cesta `/openai/deployments/{name}/audio/transcriptions?api-version=2025-04-01-preview`.
-- **Jeden resource Azure AI Foundry (AIServices)** pro Azure OpenAI i Azure Speech: Speech jde přes klíč z Foundry + region v `SpeechConfig.FromSubscription`, samostatný Speech resource není potřeba. Deploymenty typu GlobalStandard jsou levnější, ale inference může proběhnout mimo region. Azure Speech zpracovává v regionu.
-- **Korekce (GPT-6 Luna) je nadstavba:** když selže, vloží se surový přepis. Pod `Correction.MinWords` slov se korekce přeskakuje.
-- **Overlay nikdy nesmí získat fokus** (WS_EX_NOACTIVATE). Jinak se text vloží do špatného okna. Není click-through (bez WS_EX_TRANSPARENT), aby šel přetáhnout myší. Přetahuje se ručně přes SetWindowPos, ne `DragMove` (systémová smyčka přesunu by ho mohla aktivovat). Pozice ve fyzických pixelech v `Overlay.X/Y`, ukládá ji `SettingsStore.SaveOverlayPosition`, která mění jen tuto část souboru.
-- **Push-to-talk je Ctrl+Alt** jako v Python verzi (`Hotkey.Keys`, logika v `Tala.Core/Input/HotkeyChord`, testovaná bez Windows). Falešný LCtrl z AltGr (scan code 0x21D) se ignoruje, jinak by psaní `@` spouštělo nahrávání. Jiná klávesa během držení nahrávání ukončí (Ctrl+Alt+T zůstane zkratkou).
-- **Callback hooku musí být rychlý.** Jen zařadí práci do fronty Dispatcheru. Stisk i puštění jdou přes stejnou frontu, aby se zachovalo pořadí.
-- **V aplikaci se edituje jen část nastavení** (`Tala.Core/Settings/EditableSettings`): endpoint, API klíč (jeden pro Speech i OpenAI), region, odborné termíny (`AzureSpeech.PhraseList`) a zkratka. Termíny dostává i korekce (`DefaultPrompts.WithTerms`, připojí se k promptu, ověřeno benchmarkem bez přepisování jiných slov). Ukládá se patchem jen těchto hodnot, pak se aplikace restartuje (`--restart`, nová instance počká na mutex). Zbytek jen v `settings.json`. Neúplné nastavení aplikaci neukončí, otevře se Nastavení s vysvětlením.
-- **Výchozí hodnoty v kódu nesmí obsahovat nic specifického pro uživatele** (termíny, endpoint). Seznam termínů je ve výchozím stavu prázdný.
-- **`settings.json` obsahuje jen hodnoty odlišné od výchozích.** Nikdy se nezapisuje celé nastavení, jen patch (`SettingsStore.Patch`), aby se změny výchozích hodnot v kódu projevily.
-- **Náklady jsou odhad z ceníku v `Pricing`**: přepis podle `audio_ms` všech diktátů (i prázdných a chybných), korekce podle tokenů z `usage` odpovědi (`correction_input_tokens`, `correction_output_tokens`). Záznamy z doby před ukládáním tokenů (do 2026-12-18) se odhadují konstantami v `CostEstimate`. Krátká ťuknutí pod `MinRecordingMs` se neukládají, i když zvuk do Speech odešel.
-- **Přepsaný text se ve výchozím stavu neukládá** (`Stats.StoreText = false`).
+- **.NET 10 + WPF**, not WinUI 3 (a transparent click-through window that does not steal focus) and not a Python UI (it was slow).
+- **Tala.Core has no UI and no Windows dependencies.** The pipeline can be tested without windows. Win32 code (hook, SendInput, clipboard, NAudio) belongs in `Tala.App`.
+- **Transcription uses Azure Speech only** (streaming, behind `ISpeechToText` for tests). Batch transcription through Azure OpenAI (`gpt-transcribe`, `gpt-4o-mini-transcribe`) was removed on 2026-12-18: 0.6 to 1.1 s after key release instead of 0.3 s, and no lexical form.
+- **Azure OpenAI is called through HttpClient**, not the SDK, so the request is visible and does not depend on the SDK version. Chat goes through the v1 API (`/openai/v1/chat/completions`). Note: v1 `/audio/transcriptions` returned `DeploymentNotFound` on an AIServices resource; only `/openai/deployments/{name}/audio/transcriptions?api-version=2025-04-01-preview` worked.
+- **One Azure AI Foundry (AIServices) resource** for both Azure OpenAI and Azure Speech: Speech uses the Foundry key + region in `SpeechConfig.FromSubscription`, no separate Speech resource is needed. GlobalStandard deployments are cheaper, but inference may run outside the region. Azure Speech processes audio in the region.
+- **Correction (GPT-6 Luna) is an add-on:** if it fails, the raw transcript is pasted. Below `Correction.MinWords` words correction is skipped.
+- **The overlay must never get focus** (WS_EX_NOACTIVATE), otherwise the text is pasted into the wrong window. It is not click-through (no WS_EX_TRANSPARENT) so it can be dragged with the mouse. Dragging is done manually with SetWindowPos, not `DragMove` (the system move loop could activate it). The position is stored in physical pixels in `Overlay.X/Y` by `SettingsStore.SaveOverlayPosition`, which changes only that part of the file.
+- **Push-to-talk is Ctrl+Alt** as in the Python version (`Hotkey.Keys`, logic in `Tala.Core/Input/HotkeyChord`, tested without Windows). The fake LCtrl generated by AltGr (scan code 0x21D) is ignored, otherwise typing `@` would start recording. Pressing another key while holding ends the recording (Ctrl+Alt+T stays a shortcut).
+- **The hook callback must be fast.** It only queues work on the Dispatcher. Press and release go through the same queue to keep their order.
+- **Only part of the settings is editable in the app** (`Tala.Core/Settings/EditableSettings`): endpoint, API key (one for Speech and OpenAI), region, domain terms (`AzureSpeech.PhraseList`) and the hotkey. Correction receives the terms too (`DefaultPrompts.WithTerms`, appended to the prompt; verified with the benchmark not to rewrite other words). Only these values are written as a patch, then the app restarts (`--restart`, the new instance waits for the mutex). Everything else lives only in `settings.json`. Incomplete settings do not stop the app; it opens Settings with an explanation.
+- **Defaults in code must not contain anything user specific** (terms, endpoint). The term list is empty by default.
+- **`settings.json` contains only values that differ from the defaults.** The whole settings object is never written, only patches (`SettingsStore.Patch`), so changes to defaults in code take effect.
+- **Costs are estimates from the `Pricing` price list**: transcription from `audio_ms` of all dictations (including empty and failed ones), correction from the tokens in the response `usage` (`correction_input_tokens`, `correction_output_tokens`). Records from before tokens were stored (until 2026-12-18) are estimated with constants in `CostEstimate`. Short taps below `MinRecordingMs` are not stored, although their audio was sent to Speech.
+- **The dictated text stays in the clipboard after pasting** (`Injection.KeepTextInClipboard = true`) as in the Python version, so it is not lost when the focus was not in a text field. Restoring the original clipboard is opt-in.
+- **Transcribed text is not stored by default** (`Stats.StoreText = false`).
 
-## Stav
+## Status
 
-- `dotnet build Tala.slnx` projde bez chyb i varování (včetně WPF projektu `Tala.App`), `dotnet test` projde 47/47 (ověřeno 2026-12-18 na .NET SDK 10.0.204).
-- Celý průchod (Azure Speech `cs-CZ` → korekce `gpt-6-luna` → vložení) ověřen ručně 2026-12-18: přepis po puštění ~0,3 s, korekce 1,2 až 1,5 s u 20 až 90 slov, ta tvoří většinu latence. Vkládání ověřeno v Teams, Outlooku, VS Code a terminálu, overlay nad fullscreen aplikacemi neověřen.
-- Porovnání korekce 2026-12-18 (`tools/Tala.Bench`, 3 přepisy, 9 až 85 slov): Luna je u krátkých textů o 0,2 až 0,3 s pomalejší než `gpt-4o-mini`, u 85 slov rychlejší (1,7 až 1,9 s proti 2,2 až 2,3 s). `gpt-4o-mini` změnil „GPT-4o mini“ na „GPT-4“. Zůstáváme u Luny (levnější, kvalitnější).
-- Korekce dostává lexikální podobu ze Speech (`OutputFormat.Detailed`, `NBest[0].Lexical`), ne Display. Display převádí číslovky na číslice a ztrácí tvar („za druhé“ → „za 2“, „v prvním a v druhém“ → „v 1 AV 2“), což z promptu nejde vrátit. Display se vkládá, jen když se korekce přeskočí nebo selže. Lexikální text se ukládá do `lexical_text`.
-- Prompt korekce (2026-12-18): cílem je běžný diktovaný text, ne obchodní ani finanční data. Data, časy, letopočty, částky a procenta číslicemi, ostatní číslovky slovy. Zachovávat všechna slova včetně hovorových („já“, „to znamená“, „a tak podobně“), mazat jen neslovní zvuky a zadrhnutí. Předchozí prompt („odstraň výplňová slova, pokud nenesou význam“) vedl k přeformulování vět.
-- Interpunkci určuje Luna z lexikálního textu, Display jako nápovědu záměrně neposíláme: Speech dělí věty podle pauz a rozděluje i souvislou větu, kde mluvčí jen zaváhal. Luna to podle smyslu má správně.
-- Výstupy korekce nejsou deterministické (u 85 slov jiný výsledek v každém běhu). Nevyzkoušeno, zda Luna přijímá `temperature`/`seed`.
-- Instalace a aktualizace: `scripts/Install-Tala.ps1` do `%LocalAppData%\Programs\Tala` s autostartem přes HKCU Run (ověřeno 2026-12-18 i jako aktualizace běžící instance). Běžící nainstalovaná Tala drží jedinou instanci, takže před `dotnet run` ji ukonči.
-- Klíče v `settings.json` jsou šifrované přes DPAPI (CurrentUser, předpona `dpapi:`). Nastavení se vyplňuje v aplikaci, klíč vložený do souboru ručně jako prostý text aplikace při startu sama zašifruje. Šifrování je ve `Tala.App/Interop/DpapiSecretProtector.cs` (sdílené s `Tala.Bench`, proto je Bench `net10.0-windows`), `Tala.Core` zná jen `ISecretProtector`. Entra ID zamítnuto: vyžadovalo by `az login` a role na každém stroji.
-- GPT-6 Luna odmítá `reasoning_effort: "minimal"`, používá se `none`.
+- `dotnet build Tala.slnx` succeeds without errors or warnings (including the WPF project `Tala.App`), `dotnet test` passes 47/47 (verified 2026-12-18 on .NET SDK 10.0.204).
+- The full path (Azure Speech `cs-CZ` → correction with `gpt-6-luna` → paste) was verified manually on 2026-12-18: transcription ~0.3 s after release, correction 1.2 to 1.5 s for 20 to 90 words, which is most of the latency. Pasting verified in Teams, Outlook, VS Code and a terminal; the overlay over fullscreen apps is not verified. English UI and the text kept in the clipboard verified 2026-12-18.
+- Correction comparison on 2026-12-18 (`tools/Tala.Bench`, 3 transcripts, 9 to 85 words): Luna is 0.2 to 0.3 s slower than `gpt-4o-mini` on short texts and faster on 85 words (1.7 to 1.9 s vs 2.2 to 2.3 s). `gpt-4o-mini` changed "GPT-4o mini" to "GPT-4". Luna stays (cheaper, better quality).
+- Correction receives the lexical form from Speech (`OutputFormat.Detailed`, `NBest[0].Lexical`), not Display. Display converts numerals to digits and loses Czech inflection ("za druhé" → "za 2", "v prvním a v druhém" → "v 1 AV 2"), which a prompt cannot undo. Display is pasted only when correction is skipped or fails. The lexical text is stored in `lexical_text`.
+- Correction prompt (2026-12-18): the target is ordinary dictated text, not business or financial data. Dates, times, years, amounts and percentages as digits, other numerals as words. Keep every word, including colloquial ones ("já", "to znamená", "a tak podobně"); remove only non-word sounds and stutters. The previous prompt ("remove filler words if they carry no meaning") led to rephrased sentences.
+- Luna decides punctuation from the lexical text; Display is deliberately not sent as a hint: Speech splits sentences by pauses and breaks up a continuous sentence where the speaker only hesitated. Luna gets it right from the meaning.
+- Correction output is not deterministic (a different result in every run for 85 words). Not tested whether Luna accepts `temperature`/`seed`.
+- Install and update: `scripts/Install-Tala.ps1` into `%LocalAppData%\Programs\Tala` with autostart through HKCU Run (verified 2026-12-18, also as an update of a running instance). A running installed Tala holds the single-instance mutex, so stop it before `dotnet run`.
+- Keys in `settings.json` are encrypted with DPAPI (CurrentUser, prefix `dpapi:`). Settings are entered in the app; a key pasted into the file as plain text is encrypted by the app on start. Encryption lives in `Tala.App/Interop/DpapiSecretProtector.cs` (shared with `Tala.Bench`, which is why Bench targets `net10.0-windows`); `Tala.Core` knows only `ISecretProtector`. Entra ID was rejected: it would need `az login` and role assignments on every machine.
+- GPT-6 Luna rejects `reasoning_effort: "minimal"`; `none` is used.
 
-## Další kroky
+## Next steps
 
-Žádné nejsou naplánované.
+None planned.
 
-Zamítnuto 2026-12-18: Realtime API (streamovaný přepis přes gpt-transcribe) a A/B porovnání poskytovatelů. Přepis po puštění trvá v mediánu 0,3 s z celkových 1,8 s, většinu tvoří korekce, rychlost je dostatečná.
+Rejected 2026-12-18: the Realtime API (streaming transcription with gpt-transcribe) and A/B comparison of providers. Transcription takes a median of 0.3 s of the total 1.8 s after release; most of it is correction, and the speed is sufficient.
 
-## Konvence
+## Conventions
 
-- Komentáře a texty v UI česky, identifikátory anglicky.
-- Bez pomlček typu em dash v textech.
-- Nové chování pipeline pokrýt testem v `tests/Tala.Core.Tests` (fake implementace jsou v `Fakes.cs`).
-- Nastavení se čte jen při startu z `%AppData%\Tala\settings.json`.
+- Everything in English: identifiers, code comments, UI texts, error messages, scripts and documentation. Numbers and dates in the UI follow the Windows regional settings.
+- Exception: the correction prompt (`DefaultPrompts`) stays in Czech, because the dictation language is Czech. An English prompt (tested 2026-12-18) made Luna normalize colloquial Czech ("tý" → "té") and invent words. Czech test data stays too.
+- No em dashes in texts.
+- Cover new pipeline behavior with a test in `tests/Tala.Core.Tests` (fakes are in `Fakes.cs`).
+- Settings are read only at startup from `%AppData%\Tala\settings.json`.
