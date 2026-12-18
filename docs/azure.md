@@ -20,7 +20,7 @@ Requires the [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli
 .\scripts\New-TalaFoundry.ps1
 ```
 
-It creates the resource group `rg-tala`, a Foundry resource `tala-<random>` in Sweden Central and a `gpt-6-luna` deployment (the newest model version offered there), then prints the endpoint, key and region. Enter them in Tala's Settings and press **Save and restart**. The script changes nothing on your computer.
+It creates the resource group `rg-tala`, a Foundry resource `tala-<random>` in Sweden Central and a global (`GlobalStandard`) `gpt-6-luna` deployment (the newest model version offered there), then prints the endpoint, key and region. Enter them in Tala's Settings and press **Save and restart**. The script changes nothing on your computer.
 
 Running it again reuses what exists. Useful parameters:
 
@@ -31,20 +31,19 @@ Running it again reuses what exists. Useful parameters:
 | `-Name` | `tala-<random>` | globally unique, becomes the subdomain |
 | `-Location` | `swedencentral` | must offer Speech and the model |
 | `-Model`, `-DeploymentName` | `gpt-6-luna` | another chat model or deployment name |
-| `-DeploymentType` | `GlobalStandard` | `DataZoneStandard` keeps inference in the EU data zone, at a higher price |
 | `-Capacity` | `50` | rate limit in thousands of tokens per minute |
 
-If the model is not offered in the region, the script stops and lists the chat models that are.
+If the model has no global deployment in the region, the script stops and lists the chat models that are.
 
 ## In the Azure portal
 
 1. Create a **Foundry** resource (Azure AI services, kind AIServices) in a region with Azure Speech, for example Sweden Central or West Europe.
-2. In the Foundry portal, deploy a chat model (`gpt-6-luna`) as **Global Standard** or **Data Zone Standard**. The deployment name goes to `Correction.Deployment` if it is not `gpt-6-luna`.
+2. In the Foundry portal, deploy a chat model (`gpt-6-luna`) as **Global Standard**. The deployment name goes to `Correction.Deployment` if it is not `gpt-6-luna`.
 3. On the resource, under **Keys and Endpoint**, copy key 1 and the region. The endpoint is `https://<resource name>.openai.azure.com`.
 4. Enter the endpoint, key and region in Tala's Settings and press **Save and restart**.
 
 ## Data and costs
 
-- Azure Speech processes the audio in the resource's region. With `GlobalStandard`, the correction may run in any Azure region; `DataZoneStandard` keeps it in the data zone.
+- Azure Speech processes the audio in the resource's region. The correction runs on a global deployment and may be processed in any Azure region.
 - The resource costs nothing by itself. Speech is billed per audio hour, the model per token; Tala's Overview estimates both from the `Pricing` list in `settings.json`.
 - After rotating keys in Azure, enter the new key in Tala's Settings. Rerunning the script prints the current key.
