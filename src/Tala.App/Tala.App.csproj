@@ -12,6 +12,10 @@
     <!-- The Speech SDK has native libraries per architecture. -->
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>false</SelfContained>
+    <!-- Tiered compilation recompiled hot WPF code on a background thread whenever a page was refreshed:
+         0.1 to 2.4 s of CPU per period switch on Overview, measured 2026-12-21. Without it a switch costs 30 to 60 ms
+         and startup is just as fast, because the framework assemblies are precompiled (ReadyToRun). -->
+    <TieredCompilation>false</TieredCompilation>
   </PropertyGroup>
 
   <ItemGroup>
