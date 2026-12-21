@@ -2,6 +2,8 @@
 
 Push-to-talk dictation for Windows: hold Ctrl+Alt, speak, release. Azure Speech transcribes the audio, an LLM optionally cleans it up, and the text is pasted into the active window.
 
+![Overview: words dictated, time saved, latency and estimated cost](assets/overview.png)
+
 ## Requirements
 
 - Windows 10 or 11 and the .NET 10 SDK.
@@ -30,7 +32,9 @@ On the first start the Settings page opens: enter the endpoint, API key and regi
 
 Hold **Ctrl+Alt**, speak, release. The overlay at the bottom of the screen shows recording and processing, and the text is pasted where your cursor is. It also stays in the clipboard, so Ctrl+V pastes it again if the focus was elsewhere.
 
-Double-click the tray icon to open the overview, history, diagnostics and settings.
+Double-click the tray icon to open the overview, history, diagnostics and settings. Diagnostics shows the latency of each step after the key is released:
+
+![Diagnostics: transcription and correction latency per dictation](assets/diagnostics.png)
 
 ## Limitations
 

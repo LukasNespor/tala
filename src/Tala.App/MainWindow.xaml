@@ -513,7 +513,7 @@
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Margin="0,0,16,0">
                                     <TextBlock Text="Push to talk" Style="{StaticResource Tala.RowTitle}"/>
-                                    <TextBlock Text="Hold, speak, release. Another key while holding cancels, so Ctrl + Alt + T keeps working. Keys: Ctrl, Alt, Shift, Win (also LCtrl, RAlt…), F1 to F24, Space, CapsLock, ScrollLock, Pause, Insert, Apps, joined with +."
+                                    <TextBlock Text="Hold, speak, release. Another key while holding cancels, so Ctrl + Alt + T keeps working. Keys: Ctrl, Alt, Shift, Win (also LCtrl, RAlt…), F1 to F12, Space, CapsLock, ScrollLock, Pause, Insert, Apps, joined with +."
                                                Style="{StaticResource Tala.Caption}" Margin="0,2,0,0"/>
                                 </StackPanel>
                                 <ComboBox x:Name="HotkeyBox" Grid.Column="1" IsEditable="True" Width="200" VerticalAlignment="Center"
@@ -525,7 +525,6 @@
                                     <ComboBoxItem Content="RAlt"/>
                                     <ComboBoxItem Content="CapsLock"/>
                                     <ComboBoxItem Content="ScrollLock"/>
-                                    <ComboBoxItem Content="F13"/>
                                 </ComboBox>
                             </Grid>
                             <Border Height="1" Background="{DynamicResource Tala.DividerBrush}"/>
@@ -536,7 +535,7 @@
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Margin="0,0,16,0">
                                     <TextBlock Text="Do not pass the key to other apps" Style="{StaticResource Tala.RowTitle}"/>
-                                    <TextBlock Text="Only for a single key, such as F13 or Right Ctrl." Style="{StaticResource Tala.Caption}" Margin="0,2,0,0"/>
+                                    <TextBlock Text="Only for a single key, such as Right Ctrl or CapsLock." Style="{StaticResource Tala.Caption}" Margin="0,2,0,0"/>
                                 </StackPanel>
                                 <CheckBox x:Name="SuppressBox" Grid.Column="1" Style="{StaticResource Tala.Switch}"
                                           AutomationProperties.Name="Do not pass the key to other apps"/>
