@@ -1,4 +1,19 @@
-* text=auto
+# Text is stored with LF in the repository and checked out with CRLF on every machine,
+# regardless of the local core.autocrlf setting.
+* text=auto eol=crlf
+
+*.cs        text diff=csharp
+*.xaml      text
+*.csproj    text
+*.props     text
+*.slnx      text
+*.manifest  text
+*.md        text diff=markdown
+*.ps1       text
+*.json      text
+
+# Shell scripts must keep LF to run under bash.
+*.sh        text eol=lf
 
 *.ico   binary
 *.png   binary
