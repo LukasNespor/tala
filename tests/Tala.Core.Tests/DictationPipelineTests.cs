@@ -240,7 +240,7 @@ public class DictationPipelineTests
         {
             var repo = new SqliteStatsRepository(path);
             var now = DateTimeOffset.UtcNow;
-            // Korekce s tokeny z API.
+            // Correction with tokens from the API.
             await repo.SaveAsync(new DictationSession
             {
                 StartedUtc = now, AudioMs = 60_000, SttProvider = "fake", Status = SessionStatus.Ok,
@@ -267,6 +267,37 @@ public class DictationPipelineTests
             var pricing = new PricingSettings();
             Assert.Equal(0.05m, CostEstimate.Transcription(summary, pricing));
             Assert.Equal((950 * 0.10m + 45 * 0.50m) / 1_000_000m, CostEstimate.Correction(summary, pricing));
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public async Task Transcription_cost_uses_the_price_of_each_model()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"tala-cost-model-{Guid.NewGuid():N}.db");
+        try
+        {
+            var repo = new SqliteStatsRepository(path);
+            var now = DateTimeOffset.UtcNow;
+            await repo.SaveAsync(new DictationSession
+            {
+                StartedUtc = now, AudioMs = 3_600_000, SttProvider = "AzureSpeech/cs-CZ", Status = SessionStatus.Ok,
+            });
+            await repo.SaveAsync(new DictationSession
+            {
+                StartedUtc = now, AudioMs = 1_800_000, SttProvider = "AzureSpeech/cs-CZ/mai-transcribe-2-streaming", Status = SessionStatus.Ok,
+            });
+
+            var summary = await repo.GetSummaryAsync(null, 40);
+
+            Assert.Equal(TimeSpan.FromMinutes(90), summary.TranscribedAudio);
+            Assert.Equal(TimeSpan.FromMinutes(30), summary.MaiTranscribedAudio);
+            var pricing = new PricingSettings { TranscriptionPerAudioHour = 1.00m, MaiTranscribePerAudioHour = 0.50m };
+            Assert.Equal(1.25m, CostEstimate.Transcription(summary, pricing));
         }
         finally
         {

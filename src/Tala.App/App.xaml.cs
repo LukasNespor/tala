@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using H.NotifyIcon;
@@ -34,12 +33,6 @@ public partial class App : Application
         base.OnStartup(e);
 
         _singleInstance = new Mutex(true, @"Local\Tala.SingleInstance", out var isFirst);
-        if (!isFirst && e.Args.Contains(RestartArg))
-        {
-            // Restart after saving settings: wait until the original instance exits.
-            try { isFirst = _singleInstance.WaitOne(TimeSpan.FromSeconds(10)); }
-            catch (AbandonedMutexException) { isFirst = true; }
-        }
         if (!isFirst)
         {
             Shutdown();
@@ -69,6 +62,27 @@ public partial class App : Application
         }
 
         // Incomplete or invalid settings do not stop the app: the settings window opens so they can be completed.
+        var problems = PrepareDictation();
+
+        _overlay = new OverlayWindow(_settings.Overlay.X, _settings.Overlay.Y, SaveOverlayPosition);
+        _overlay.Show();
+
+        CreateTray();
+
+        if (problems.Count > 0)
+        {
+            _overlay.SetState(DictationState.Error, "Complete the settings");
+            ShowMainWindow();
+            _mainWindow?.ShowProblems(problems);
+        }
+    }
+
+    /// <summary>
+    /// Decrypts the keys in <see cref="_settings"/> and builds the pipeline and the hotkey.
+    /// Returns why dictation cannot work (empty = it can).
+    /// </summary>
+    private List<string> PrepareDictation()
+    {
         var problems = new List<string>();
         try
         {
@@ -90,35 +104,53 @@ public partial class App : Application
             }
             catch (Exception ex)
             {
+                TearDownPipeline();
                 problems.Add(ex.Message);
             }
         }
-
-        _overlay = new OverlayWindow(_settings.Overlay.X, _settings.Overlay.Y, SaveOverlayPosition);
-        _overlay.Show();
-
-        CreateTray();
-
-        if (problems.Count > 0)
-        {
-            _overlay.SetState(DictationState.Error, "Complete the settings");
-            ShowMainWindow();
-            _mainWindow?.ShowProblems(problems);
-        }
-        else if (e.Args.Contains(RestartArg))
-        {
-            ShowMainWindow();
-            _mainWindow?.ShowSettingsTab();
-        }
+        return problems;
     }
 
-    private const string RestartArg = "--restart";
-
-    /// <summary>Starts a new instance and exits this one. The new one waits for the mutex released in OnExit.</summary>
-    private void Restart()
+    /// <summary>
+    /// Applies saved settings without a restart: reloads settings.json and rebuilds the pipeline and the hotkey.
+    /// Refused while a dictation is in progress, so it is not cut off.
+    /// </summary>
+    private SettingsApplyResult ApplySettings()
     {
-        Process.Start(new ProcessStartInfo(Environment.ProcessPath!, RestartArg) { UseShellExecute = false });
-        Shutdown();
+        if (_pipeline is { State: not DictationState.Idle })
+            return new(false, ["A dictation is in progress. Save again when it finishes."]);
+
+        TalaSettings settings;
+        try
+        {
+            settings = SettingsStore.Load();
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            return new(false, [ex.Message]);
+        }
+
+        TearDownPipeline();
+        _settings = settings;
+        var problems = PrepareDictation();
+        _mainWindow?.UseSettings(_settings);
+        if (problems.Count == 0)
+            _overlay?.SetState(DictationState.Idle, null);
+        else
+            _overlay?.SetState(DictationState.Error, "Complete the settings");
+        return new(true, problems);
+    }
+
+    private void TearDownPipeline()
+    {
+        _hook?.Dispose();
+        _hook = null;
+        _pipeline?.Dispose();
+        _pipeline = null;
+        _audio?.Dispose();
+        _audio = null;
+        _openAi?.Dispose();
+        _openAi = null;
     }
 
     private void BuildPipeline()
@@ -131,7 +163,8 @@ public partial class App : Application
         ISpeechToText stt = new AzureSpeechToText(_settings.AzureSpeech);
 
         ITextCorrector? corrector = _settings.Correction.Enabled
-            ? new AzureOpenAiCorrector(_openAi!, _settings.Correction, _settings.AzureSpeech.PhraseList)
+            ? new AzureOpenAiCorrector(_openAi!, _settings.Correction, _settings.AzureSpeech.PhraseList,
+                _settings.Correction.PromptFor(_settings.AzureSpeech.Model))
             : null;
 
         var injector = new ClipboardTextInjector(Dispatcher, _settings.Injection.KeepTextInClipboard, _settings.Injection.ClipboardRestoreDelayMs);
@@ -212,7 +245,7 @@ public partial class App : Application
 
         if (_mainWindow is null)
         {
-            _mainWindow = new MainWindow(_stats, _settings, () => _overlay?.ResetPosition(), Restart);
+            _mainWindow = new MainWindow(_stats, _settings, () => _overlay?.ResetPosition(), ApplySettings);
             _mainWindow.Closed += (_, _) => _mainWindow = null;
             _mainWindow.Show();
         }
@@ -232,10 +265,7 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         ThemeManager.Shutdown();
-        _hook?.Dispose();
-        _pipeline?.Dispose();
-        _audio?.Dispose();
-        _openAi?.Dispose();
+        TearDownPipeline();
         _tray?.Dispose();
         if (_singleInstance is not null)
         {

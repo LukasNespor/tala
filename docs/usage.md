@@ -7,7 +7,7 @@ The main window opens with a double click on the tray icon (or "Open Tala" in it
 - **Overview:** words, time saved and speaking pace for a period, latency and errors, estimated costs of transcription (audio sent × price per hour) and correction (tokens reported by the API × price per million), and the 5 most recent dictations.
 - **History:** dictations with their text, newest first, grouped by day, with copy, delete text (the numbers stay in the statistics) and the original transcript when correction changed it. Requires storing texts.
 - **Diagnostics:** medians of transcription and correction latency, the 95th percentile of the total, and a table with latency, tokens, provider and errors of each dictation.
-- **Settings:** endpoint, API key (one Foundry key for Speech and OpenAI, stored encrypted), region, domain terms, hotkey, connection test, storing texts (applies immediately), resetting the overlay position, links to `settings.json` and the data folder. Other values live only in `settings.json`.
+- **Settings:** endpoint, API key (one Foundry key for Speech and OpenAI, stored encrypted), region, recognition language and model, domain terms, correction prompt, hotkey, connection test, storing texts (applies immediately), resetting the overlay position, links to `settings.json` and the data folder. Other values live only in `settings.json`.
 
 Minimizing hides the window to the tray; closing it keeps the app running. The window remembers its position and size (`Window` in `settings.json`).
 

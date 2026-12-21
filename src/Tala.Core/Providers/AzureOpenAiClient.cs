@@ -68,9 +68,11 @@ public sealed class AzureOpenAiClient : IDisposable
 }
 
 /// <param name="terms">The user's domain terms, appended to the prompt (see <see cref="DefaultPrompts.WithTerms"/>).</param>
-public sealed class AzureOpenAiCorrector(AzureOpenAiClient client, CorrectionSettings settings, IEnumerable<string>? terms = null) : ITextCorrector
+/// <param name="systemPrompt">The prompt for the recognition model in use; null = <see cref="CorrectionSettings.SystemPrompt"/>.</param>
+public sealed class AzureOpenAiCorrector(
+    AzureOpenAiClient client, CorrectionSettings settings, IEnumerable<string>? terms = null, string? systemPrompt = null) : ITextCorrector
 {
-    private readonly string _systemPrompt = DefaultPrompts.WithTerms(settings.SystemPrompt, terms ?? []);
+    private readonly string _systemPrompt = DefaultPrompts.WithTerms(systemPrompt ?? settings.SystemPrompt, terms ?? []);
 
     public string Name => settings.Deployment;
 

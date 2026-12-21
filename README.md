@@ -26,7 +26,7 @@ Creates the Foundry resource with the model deployment and prints the endpoint, 
 
 Builds Tala, installs it into `%LocalAppData%\Programs\Tala`, adds a Start menu shortcut and start at sign-in, and starts it. Run the same command to update, or with `-Uninstall` to remove it. No administrator rights are needed.
 
-On the first start the Settings page opens: enter the endpoint, API key and region, then press **Save and restart**. The key is stored encrypted.
+On the first start the Settings page opens: enter the endpoint, API key and region, then press **Save**. The key is stored encrypted.
 
 ## Use
 

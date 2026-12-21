@@ -21,7 +21,7 @@ dotnet test
 dotnet run --project src/Tala.App
 ```
 
-The first start creates an empty `%AppData%\Tala\settings.json` and opens the Settings page, where you enter the endpoint and API key. The "Save and restart" button writes the settings and restarts the app. Other changes to `settings.json` take effect after a restart.
+The first start creates an empty `%AppData%\Tala\settings.json` and opens the Settings page, where you enter the endpoint and API key. The "Save" button writes the settings and applies them without a restart: it reloads `settings.json` and rebuilds the pipeline and the hotkey. Other changes made by hand to `settings.json` take effect after a restart or the next Save.
 
 Building on Linux works too (`EnableWindowsTargeting` is set), the app runs only on Windows.
 
