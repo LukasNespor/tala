@@ -2,7 +2,7 @@
 
 Push-to-talk dictation for Windows: hold keys → record → transcribe with Azure Speech → optional LLM correction → paste into the active window. A .NET rewrite of an earlier Python version (history before commit `9662928`, reference only).
 
-Usage, settings, Azure setup and architecture are in `docs/` (`usage.md`, `configuration.md`, `azure.md`, `development.md`); `README.md` is the short entry point. This file records the decisions that are easy to break and the verified state.
+Usage, settings, Azure setup and architecture are in `docs/` (`usage.md`, `configuration.md`, `azure.md`, `development.md`); `README.md` is the short entry point. This file records the decisions that are easy to break.
 
 ## Decisions (do not change without a reason)
 
@@ -39,19 +39,9 @@ Usage, settings, Azure setup and architecture are in `docs/` (`usage.md`, `confi
 - **Pack URIs into `Tala.App` include the assembly name** (`/Tala;component/...`), so another entry assembly can host the windows.
 - **The overlay window has a fixed size** (widest state plus the shadow margin), so it never moves; the pill inside sizes to its content and stays centered.
 
-## Status
-
-- `dotnet build Tala.slnx`: 0 warnings, 0 errors; `dotnet test`: 54/54 (2026-12-18).
-- Verified manually on Windows (2026-12-18): the full path Speech `cs-CZ` → `gpt-6-luna` → paste in Teams, Outlook, VS Code and a terminal; transcription ~0.3 s after release, correction 1.2 to 1.5 s, which is most of the latency. Install and update with `scripts/Install-Tala.ps1`.
-- UI redesign: rendered on a Windows CI runner in both themes and checked visually. Not verified on a real desktop: live theme switch, hover and focus states, DPI scaling, overlay drag with the shadow margin, overlay over fullscreen apps.
-- `MaiTranscribeStreaming` measured on real dictation (2026-12-21, `swedencentral`, 11 dictations): transcription 0.28 to 0.54 s after release (like Standard), noticeably better on technical terms (pull request, claude.md, commit, branch). It returns no lexical form: correction gets formatted text, numerals and dates may already be digits. Its streaming price is not in the price list yet. It uses `AzureSpeech.Language` as a strong hint, so it must match the spoken language: with `en-US`, Czech speech that starts with an English phrase came out entirely in English, partly translated; with `cs-CZ` it came out correctly mixed. The documentation does not say this for the Speech SDK; without a language the SDK sends `en-US`.
-- `scripts/New-TalaFoundry.ps1` was run only against a fake `az` (PowerShell 7.5, 2026-12-18), not against Azure; Windows PowerShell 5.1 not tested.
-- Correction output is not deterministic; whether Luna accepts `temperature` or `seed` is not tested.
-
 ## Rejected
 
 - Post-stream refinement (`SpeechServiceResponse_PostProcessingOption = PostRefinement`): better recognition than Standard, but transcription took 1.4 to 1.9 s after release instead of 0.3 s, because Tala waits for the refined final result; no lexical form either (measured 2026-12-21).
-
 - Realtime API streaming transcription and provider A/B tests: transcription is 0.3 s of the 1.8 s after release, correction is the rest.
 
 ## Conventions

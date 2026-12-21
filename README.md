@@ -32,7 +32,7 @@ On the first start the Settings page opens: enter the endpoint, API key and regi
 
 Hold **Ctrl+Alt**, speak, release. The overlay at the bottom of the screen shows recording and processing, and the text is pasted where your cursor is. It also stays in the clipboard, so Ctrl+V pastes it again if the focus was elsewhere.
 
-Double-click the tray icon to open the overview, history, diagnostics and settings. Diagnostics shows the latency of each step after the key is released:
+Double-click the tray icon to open the overview, history, diagnostics and settings. In Settings you choose the recognition model (Standard or MAI-Transcribe, a preview offered only in some regions) and the language, and edit the correction prompt; saving applies the changes at once. Diagnostics shows the latency of each step after the key is released:
 
 ![Diagnostics: transcription and correction latency per dictation](assets/diagnostics.png)
 
