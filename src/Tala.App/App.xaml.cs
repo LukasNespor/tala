@@ -142,17 +142,13 @@ public partial class App : Application
     }
 
     /// <summary>
-    /// Tray toggle: saves the value and rebuilds the pipeline. Refused while a dictation is in progress,
-    /// before the file is written, so the file and the running app do not differ.
+    /// Saves the value and rebuilds the pipeline. Refused while a dictation is in progress, before the file is
+    /// written, so the file and the running app do not differ. Used by the tray menu and the Settings page.
     /// </summary>
-    private void SetCorrectionEnabled(bool enabled)
+    private SettingsApplyResult SetCorrectionEnabled(bool enabled)
     {
         if (_pipeline is { State: not DictationState.Idle })
-        {
-            // Not shown on the overlay: it would replace the state of the running dictation.
-            _tray?.ShowNotification("Tala", "A dictation is in progress. Try again when it finishes.");
-            return;
-        }
+            return new(false, ["A dictation is in progress. Try again when it finishes."]);
 
         try
         {
@@ -160,14 +156,19 @@ public partial class App : Application
         }
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
-            _overlay?.SetState(DictationState.Error, $"Could not save: {ex.Message}");
-            return;
+            return new(false, [$"Could not save: {ex.Message}"]);
         }
 
-        var result = ApplySettings();
+        return ApplySettings();
+    }
+
+    private void OnTrayCorrectionClick(bool enabled)
+    {
+        var result = SetCorrectionEnabled(enabled);
         if (!result.Applied)
         {
-            _overlay?.SetState(DictationState.Error, string.Join(" ", result.Problems));
+            // Not shown on the overlay: it would replace the state of a running dictation.
+            _tray?.ShowNotification("Tala", string.Join(" ", result.Problems));
             return;
         }
 
@@ -239,7 +240,7 @@ public partial class App : Application
         open.FontWeight = FontWeights.SemiBold;
         menu.Items.Add(open);
         var correction = new MenuItem { Header = "AI correction", IsCheckable = true, IsChecked = _settings.Correction.Enabled };
-        correction.Click += (_, _) => SetCorrectionEnabled(correction.IsChecked);
+        correction.Click += (_, _) => OnTrayCorrectionClick(correction.IsChecked);
         // The click already flipped the check mark; on opening it shows what is really in use.
         menu.Opened += (_, _) => correction.IsChecked = _settings.Correction.Enabled;
         menu.Items.Add(correction);
@@ -286,7 +287,7 @@ public partial class App : Application
 
         if (_mainWindow is null)
         {
-            _mainWindow = new MainWindow(_stats, _settings, () => _overlay?.ResetPosition(), ApplySettings);
+            _mainWindow = new MainWindow(_stats, _settings, () => _overlay?.ResetPosition(), ApplySettings, SetCorrectionEnabled);
             _mainWindow.Closed += (_, _) => _mainWindow = null;
             _mainWindow.Show();
         }

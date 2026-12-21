@@ -7,13 +7,13 @@ The main window opens with a double click on the tray icon (or "Open Tala" in it
 - **Overview:** words, time saved and speaking pace for a period, latency and errors, estimated costs of transcription (audio sent × price per hour) and correction (tokens reported by the API × price per million), and the 5 most recent dictations.
 - **History:** dictations with their text, newest first, grouped by day, with copy, delete text (the numbers stay in the statistics) and the original transcript when correction changed it. Requires storing texts.
 - **Diagnostics:** medians of transcription and correction latency, the 95th percentile of the total, and a table with latency, tokens, provider and errors of each dictation.
-- **Settings:** endpoint, API key (one Foundry key for Speech and OpenAI, stored encrypted), region, recognition language and model, domain terms, correction prompt, hotkey, connection test, storing texts (applies immediately), resetting the overlay position, links to `settings.json` and the data folder. Other values live only in `settings.json`.
+- **Settings:** endpoint, API key (one Foundry key for Speech and OpenAI, stored encrypted), region, recognition language and model, AI correction on or off (applies immediately), domain terms, correction prompt, hotkey, connection test, storing texts (applies immediately), resetting the overlay position, links to `settings.json` and the data folder. Other values live only in `settings.json`.
 
 Minimizing hides the window to the tray; closing it keeps the app running. The window remembers its position and size (`Window` in `settings.json`).
 
 ## Tray menu
 
-"AI correction" turns the correction on or off; the change is saved and applies to the next dictation. Without it the transcript from Azure Speech is pasted as it is, so the text appears sooner but keeps recognition errors. Settings keeps the correction prompt and endpoint editable either way. The toggle is refused while a dictation is in progress. Past correction costs and latencies stay in the statistics.
+"AI correction" (also a switch on the Settings page) turns the correction on or off; the change is saved and applies to the next dictation. Without it the transcript from Azure Speech is pasted as it is, so the text appears sooner but keeps recognition errors. Settings keeps the correction prompt and endpoint editable either way. The toggle is refused while a dictation is in progress. Past correction costs and latencies stay in the statistics.
 
 The menu also opens the main window, resets the overlay position and exits the app.
 
