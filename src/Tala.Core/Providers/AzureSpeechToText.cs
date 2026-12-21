@@ -13,17 +13,38 @@ namespace Tala.Core.Providers;
 /// </summary>
 public sealed class AzureSpeechToText(AzureSpeechSettings settings) : ISpeechToText
 {
-    public string Name => $"AzureSpeech/{settings.Language}";
+    /// <summary>Includes the model, so Diagnostics and statistics show which one transcribed a dictation.</summary>
+    public string Name => settings.Model == SpeechModel.Standard
+        ? $"AzureSpeech/{settings.Language}"
+        : $"AzureSpeech/{settings.Language}/{ModelId(settings.Model)}";
+
+    /// <summary>Model name as the service knows it.</summary>
+    internal static string ModelId(SpeechModel model) => model switch
+    {
+        SpeechModel.MaiTranscribeStreaming => "mai-transcribe-2-streaming",
+        _ => "standard",
+    };
+
+    internal static SpeechConfig CreateConfig(AzureSpeechSettings settings)
+    {
+        var config = SpeechConfig.FromSubscription(settings.Key, settings.Region);
+        // MAI-Transcribe is multilingual but uses the locale as a strong hint: with en-US, Czech speech that starts
+        // in English came out in English (measured 2026-12-21). Without a locale the SDK would send en-US.
+        config.SpeechRecognitionLanguage = settings.Language;
+        // Detailed for the lexical form (NBest[0].Lexical) that correction receives.
+        config.OutputFormat = OutputFormat.Detailed;
+
+        if (settings.Model == SpeechModel.MaiTranscribeStreaming)
+            config.Model = ModelId(SpeechModel.MaiTranscribeStreaming);
+        return config;
+    }
 
     public async Task<ITranscriptionSession> StartSessionAsync(AudioFormat format, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(settings.Key))
             throw new InvalidOperationException("AzureSpeech.Key is missing in settings.json.");
 
-        var config = SpeechConfig.FromSubscription(settings.Key, settings.Region);
-        config.SpeechRecognitionLanguage = settings.Language;
-        // Detailed for the lexical form (NBest[0].Lexical) that correction receives.
-        config.OutputFormat = OutputFormat.Detailed;
+        var config = CreateConfig(settings);
 
         var streamFormat = AudioStreamFormat.GetWaveFormatPCM(
             (uint)format.SampleRate, (byte)format.BitsPerSample, (byte)format.Channels);

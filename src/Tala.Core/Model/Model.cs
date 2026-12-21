@@ -68,6 +68,9 @@ public sealed record StatsSummary
     /// <summary>All audio sent for transcription, including empty and failed dictations (billed as well).</summary>
     public TimeSpan TranscribedAudio { get; init; }
 
+    /// <summary>The part of <see cref="TranscribedAudio"/> transcribed by MAI-Transcribe, which has its own price.</summary>
+    public TimeSpan MaiTranscribedAudio { get; init; }
+
     /// <summary>Correction tokens. Estimated for records without stored tokens, see <see cref="CostEstimate"/>.</summary>
     public long CorrectionInputTokens { get; init; }
     public long CorrectionOutputTokens { get; init; }
@@ -82,7 +85,8 @@ public static class CostEstimate
     public const double OutputTokensPerWord = 2;
 
     public static decimal Transcription(StatsSummary s, Settings.PricingSettings p) =>
-        (decimal)s.TranscribedAudio.TotalHours * p.TranscriptionPerAudioHour;
+        (decimal)(s.TranscribedAudio - s.MaiTranscribedAudio).TotalHours * p.TranscriptionPerAudioHour
+        + (decimal)s.MaiTranscribedAudio.TotalHours * p.MaiTranscribePerAudioHour;
 
     public static decimal Correction(StatsSummary s, Settings.PricingSettings p) =>
         s.CorrectionInputTokens * p.CorrectionInputPerMillionTokens / 1_000_000m

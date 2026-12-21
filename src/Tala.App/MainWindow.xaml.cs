@@ -44,17 +44,17 @@ public partial class MainWindow : Window
     private static CultureInfo Culture => CultureInfo.CurrentCulture;
 
     private readonly IStatsRepository _repo;
-    private readonly TalaSettings _settings;
+    private TalaSettings _settings;
     private readonly Action _resetOverlay;
-    private readonly Action _restart;
+    private readonly Func<SettingsApplyResult> _applySettings;
 
-    /// <param name="restart">Restarts the app after saving settings (the pipeline and hook are built only at startup).</param>
-    public MainWindow(IStatsRepository repo, TalaSettings settings, Action resetOverlay, Action restart)
+    /// <param name="applySettings">Applies the saved settings without a restart.</param>
+    public MainWindow(IStatsRepository repo, TalaSettings settings, Action resetOverlay, Func<SettingsApplyResult> applySettings)
     {
         _repo = repo;
         _settings = settings;
         _resetOverlay = resetOverlay;
-        _restart = restart;
+        _applySettings = applySettings;
         InitializeComponent();
 
         ApplySavedBounds(settings.Window);
@@ -96,7 +96,6 @@ public partial class MainWindow : Window
             NavSettings.IsChecked = true;
     }
 
-    public void ShowSettingsTab() => NavSettings.IsChecked = true;
 
     /// <summary>The status card under the navigation: ready, or off until the settings are complete.</summary>
     private void SetStatus(bool ready)
@@ -120,11 +119,25 @@ public partial class MainWindow : Window
 
     private void OnShowHistory(object sender, RoutedEventArgs e) => NavHistory.IsChecked = true;
 
+    // Each recognition model has its own correction prompt; the box shows the one for the model selected above it.
+    // Edits are kept per model until Save or Discard.
+    private readonly Dictionary<SpeechModel, string> _promptDrafts = [];
+    private SpeechModel _promptModel;
+    private bool _loadingForm;
+
     private void LoadSettingsForm()
     {
         var current = EditableSettings.From(_settings);
+        _loadingForm = true;
+        _promptDrafts[SpeechModel.Standard] = PromptForEditing(current.StandardPrompt);
+        _promptDrafts[SpeechModel.MaiTranscribeStreaming] = PromptForEditing(current.MaiPrompt);
         EndpointBox.Text = current.Endpoint;
         RegionBox.Text = current.SpeechRegion;
+        LanguageBox.Text = current.SpeechLanguage;
+        ModelBox.SelectedItem = ModelBox.Items.OfType<ComboBoxItem>()
+            .FirstOrDefault(i => (string)i.Tag == current.SpeechModel.ToString()) ?? ModelBox.Items[0];
+        _loadingForm = false;
+        ShowPromptFor(SelectedModel());
         TermsBox.Text = string.Join(Environment.NewLine, current.Terms);
         HotkeyBox.Text = EditableSettings.FormatHotkey(current.HotkeyKeys);
         SuppressBox.IsChecked = current.SuppressHotkey;
@@ -133,16 +146,52 @@ public partial class MainWindow : Window
             : "The key is stored encrypted. Leave the field empty to keep it.";
     }
 
+    /// <summary>Line breaks as the TextBox expects them, whatever the stored value uses.</summary>
+    private static string PromptForEditing(string prompt) =>
+        EditableSettings.NormalizePrompt(prompt).Replace("\n", Environment.NewLine);
+
+    private void OnResetPrompt(object sender, RoutedEventArgs e) =>
+        PromptBox.Text = PromptForEditing(DefaultPrompts.DefaultFor(_promptModel));
+
+    private SpeechModel SelectedModel() =>
+        ModelBox.SelectedItem is ComboBoxItem { Tag: string model } ? Enum.Parse<SpeechModel>(model) : SpeechModel.Standard;
+
+    private void OnModelChanged(object sender, SelectionChangedEventArgs e)
+    {
+        // SelectionChanged fires while the window is built and while the form loads; the drafts are not ready then.
+        if (_loadingForm || PromptBox is null || _promptDrafts.Count == 0)
+            return;
+        _promptDrafts[_promptModel] = PromptBox.Text;
+        ShowPromptFor(SelectedModel());
+    }
+
+    private void ShowPromptFor(SpeechModel model)
+    {
+        _promptModel = model;
+        PromptBox.Text = _promptDrafts[model];
+        var name = model == SpeechModel.MaiTranscribeStreaming ? "MAI-Transcribe" : "Standard";
+        PromptCaption.Text = $"Instructions for the model that adds punctuation and fixes the transcript, for the {name} model selected above. "
+            + "Domain terms are appended automatically.";
+    }
+
     private string StoredKey() =>
         _settings.AzureOpenAi.ApiKey is { Length: > 0 } k ? k : _settings.AzureSpeech.Key;
 
-    private EditableSettings ReadSettingsForm() => new(
-        EndpointBox.Text,
-        string.IsNullOrWhiteSpace(ApiKeyBox.Password) ? null : ApiKeyBox.Password.Trim(),
-        RegionBox.Text,
-        EditableSettings.ParseTerms(TermsBox.Text),
-        EditableSettings.ParseHotkey(HotkeyBox.Text),
-        SuppressBox.IsChecked == true);
+    private EditableSettings ReadSettingsForm()
+    {
+        _promptDrafts[_promptModel] = PromptBox.Text;
+        return new(
+            EndpointBox.Text,
+            string.IsNullOrWhiteSpace(ApiKeyBox.Password) ? null : ApiKeyBox.Password.Trim(),
+            RegionBox.Text,
+            LanguageBox.Text,
+            SelectedModel(),
+            EditableSettings.ParseTerms(TermsBox.Text),
+            _promptDrafts[SpeechModel.Standard],
+            _promptDrafts[SpeechModel.MaiTranscribeStreaming],
+            EditableSettings.ParseHotkey(HotkeyBox.Text),
+            SuppressBox.IsChecked == true);
+    }
 
     private async void OnTestConnection(object sender, RoutedEventArgs e)
     {
@@ -203,7 +252,32 @@ public partial class MainWindow : Window
         }
 
         SaveBounds();
-        _restart();
+        var result = _applySettings();
+        if (!result.Applied)
+        {
+            SaveResult.Text = "Saved, not applied yet. " + string.Join(" ", result.Problems);
+            return;
+        }
+
+        ShowProblems(result.Problems);
+        if (result.Problems.Count > 0)
+        {
+            SaveResult.Text = "Saved, but dictation does not work yet.";
+            return;
+        }
+
+        ApiKeyBox.Clear();
+        LoadSettingsForm();
+        SaveResult.Text = "Saved and applied.";
+    }
+
+    /// <summary>The settings reloaded after saving; the window shows and edits these from now on.</summary>
+    public void UseSettings(TalaSettings settings)
+    {
+        _settings = settings;
+        // Parts of the window filled from the settings only in the constructor.
+        HotkeyKeys.ItemsSource = settings.Hotkey.Keys;
+        StoreText.IsChecked = settings.Stats.StoreText;
     }
 
     /// <summary>Shows the window hidden in the tray or brings it to the front.</summary>
@@ -239,9 +313,13 @@ public partial class MainWindow : Window
         TranscriptionCost.Text = Money(transcription, pricing.Currency);
         CorrectionCost.Text = Money(correction, pricing.Currency);
         TotalCost.Text = Money(transcription + correction, pricing.Currency);
+        var standardAudio = summary.TranscribedAudio - summary.MaiTranscribedAudio;
         TranscriptionCostRow.ToolTip =
-            $"Estimate: {Format(summary.TranscribedAudio)} of audio × {pricing.TranscriptionPerAudioHour.ToString(Culture)} {pricing.Currency} per hour. "
-            + "Prices are set in settings.json (Pricing).";
+            $"Estimate: Standard {Format(standardAudio)} of audio × {pricing.TranscriptionPerAudioHour.ToString(Culture)} {pricing.Currency} per hour"
+            + (summary.MaiTranscribedAudio > TimeSpan.Zero
+                ? $", MAI-Transcribe {Format(summary.MaiTranscribedAudio)} × {pricing.MaiTranscribePerAudioHour.ToString(Culture)} {pricing.Currency} per hour"
+                : "")
+            + ". Prices are set in settings.json (Pricing).";
         CorrectionCostRow.ToolTip =
             $"Estimate: {summary.CorrectionInputTokens.ToString("N0", Culture)} input and {summary.CorrectionOutputTokens.ToString("N0", Culture)} output tokens "
             + $"× {pricing.CorrectionInputPerMillionTokens.ToString(Culture)} / {pricing.CorrectionOutputPerMillionTokens.ToString(Culture)} {pricing.Currency} per million. "
@@ -471,6 +549,10 @@ public partial class MainWindow : Window
     {
         LoadSettingsForm();
         ApiKeyBox.Clear();
-        SaveResult.Text = "Tala restarts to apply the changes.";
+        SaveResult.Text = "Changes apply when you save.";
     }
 }
+
+/// <param name="Applied">false = saved to settings.json but not in use yet (a dictation was in progress or the file could not be read).</param>
+/// <param name="Problems">Why dictation cannot work, or why the settings were not applied.</param>
+public sealed record SettingsApplyResult(bool Applied, IReadOnlyList<string> Problems);

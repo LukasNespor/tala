@@ -21,8 +21,8 @@ public sealed class EditableSettingsTests : IDisposable
     public void Save_writes_values_and_keeps_rest_of_file()
     {
         File.WriteAllText(_path, """{ "Correction": { "MinWords": 7 }, "AzureSpeech": { "Language": "en-US" } }""");
-        var edited = new EditableSettings("https://x.openai.azure.com/", "secret", "swedencentral",
-            ["Dataverse", "Entra ID"], ["Ctrl", "Win"], false);
+        var edited = new EditableSettings("https://x.openai.azure.com/", "secret", "swedencentral", "de-DE", SpeechModel.MaiTranscribeStreaming,
+            ["Dataverse", "Entra ID"], "Oprav text.\r\nVrať jen text.\r\n", "Oprav hotový text.", ["Ctrl", "Win"], false);
 
         edited.Save(new PrefixProtector(), _path);
 
@@ -33,7 +33,11 @@ public sealed class EditableSettingsTests : IDisposable
         Assert.Equal(["Dataverse", "Entra ID"], loaded.AzureSpeech.PhraseList);
         Assert.Equal(["Ctrl", "Win"], loaded.Hotkey.Keys);
         Assert.Equal(7, loaded.Correction.MinWords);
-        Assert.Equal("en-US", loaded.AzureSpeech.Language);
+        Assert.Equal("Oprav text.\nVrať jen text.", loaded.Correction.SystemPrompt);
+        Assert.Equal("Oprav hotový text.", loaded.Correction.MaiTranscribeSystemPrompt);
+        Assert.Equal("Oprav hotový text.", loaded.Correction.PromptFor(SpeechModel.MaiTranscribeStreaming));
+        Assert.Equal("de-DE", loaded.AzureSpeech.Language);
+        Assert.Equal(SpeechModel.MaiTranscribeStreaming, loaded.AzureSpeech.Model);
 
         SettingsStore.UnprotectSecrets(loaded, new PrefixProtector(), _path);
         Assert.Equal("secret", loaded.AzureSpeech.Key);
@@ -45,7 +49,7 @@ public sealed class EditableSettingsTests : IDisposable
     {
         File.WriteAllText(_path, """{ "AzureOpenAi": { "ApiKey": "dpapi:enc-old" }, "AzureSpeech": { "Key": "dpapi:enc-old" } }""");
 
-        new EditableSettings("https://x.openai.azure.com", null, "swedencentral", [], ["Ctrl", "Alt"], false)
+        new EditableSettings("https://x.openai.azure.com", null, "swedencentral", "cs-CZ", SpeechModel.Standard, [], "", "", ["Ctrl", "Alt"], false)
             .Save(new PrefixProtector(), _path);
 
         Assert.Equal("dpapi:enc-old", SettingsStore.Load(_path).AzureOpenAi.ApiKey);
@@ -54,11 +58,32 @@ public sealed class EditableSettingsTests : IDisposable
     [Fact]
     public void Validate_reports_bad_values()
     {
-        var bad = new EditableSettings("http://x", null, "sweden central", [], ["Ctrl", "Nesmysl"], false);
-        Assert.Equal(3, bad.Validate().Count);
+        var bad = new EditableSettings("http://x", null, "sweden central", "czech", SpeechModel.Standard, [], "", "", ["Ctrl", "Nesmysl"], false);
+        Assert.Equal(4, bad.Validate().Count);
 
-        var good = new EditableSettings("https://x.openai.azure.com", null, "swedencentral", [], ["RCtrl"], true);
+        var good = new EditableSettings("https://x.openai.azure.com", null, "swedencentral", "sr-Latn-RS", SpeechModel.MaiTranscribeStreaming, [], "", "", ["RCtrl"], true);
         Assert.Empty(good.Validate());
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("default")]
+    public void Default_or_empty_prompt_is_not_stored(string prompt)
+    {
+        File.WriteAllText(_path,
+            """{ "Correction": { "SystemPrompt": "Starý prompt.", "MaiTranscribeSystemPrompt": "Starý MAI prompt." }, "AzureSpeech": { "Model": "MaiTranscribeStreaming" } }""");
+        static string AsTyped(string p) => p.Replace("\r\n", "\n").Replace("\n", "\r\n");
+        var standard = prompt == "default" ? AsTyped(DefaultPrompts.Correction) : prompt;
+        var mai = prompt == "default" ? AsTyped(DefaultPrompts.CorrectionFormatted) : prompt;
+
+        new EditableSettings("https://x.openai.azure.com", null, "swedencentral", "cs-CZ", SpeechModel.Standard, [], standard, mai, ["Ctrl", "Alt"], false)
+            .Save(new PrefixProtector(), _path);
+
+        Assert.DoesNotContain("Correction", File.ReadAllText(_path));
+        Assert.DoesNotContain("Model", File.ReadAllText(_path));
+        var loaded = SettingsStore.Load(_path);
+        Assert.True(EditableSettings.IsDefaultPrompt(loaded.Correction.SystemPrompt, SpeechModel.Standard));
+        Assert.True(EditableSettings.IsDefaultPrompt(loaded.Correction.MaiTranscribeSystemPrompt, SpeechModel.MaiTranscribeStreaming));
     }
 
     [Fact]

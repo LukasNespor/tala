@@ -20,7 +20,7 @@ Requires the [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli
 .\scripts\New-TalaFoundry.ps1
 ```
 
-It creates the resource group `rg-tala`, a Foundry resource `tala-<random>` in Sweden Central and a `gpt-6-luna` deployment (the newest model version offered there), then prints the endpoint, key and region. Enter them in Tala's Settings and press **Save and restart**. The script changes nothing on your computer.
+It creates the resource group `rg-tala`, a Foundry resource `tala-<random>` in Sweden Central and a `gpt-6-luna` deployment (the newest model version offered there), then prints the endpoint, key and region. Enter them in Tala's Settings and press **Save**. The script changes nothing on your computer.
 
 Running it again reuses what exists. Useful parameters:
 
@@ -41,7 +41,7 @@ If the model is not offered in the region, the script stops and lists the chat m
 1. Create a **Foundry** resource (Azure AI services, kind AIServices) in a region with Azure Speech, for example Sweden Central or West Europe.
 2. In the Foundry portal, deploy a chat model (`gpt-6-luna`) as **Global Standard** or **Data Zone Standard**. The deployment name goes to `Correction.Deployment` if it is not `gpt-6-luna`.
 3. On the resource, under **Keys and Endpoint**, copy key 1 and the region. The endpoint is `https://<resource name>.openai.azure.com`.
-4. Enter the endpoint, key and region in Tala's Settings and press **Save and restart**.
+4. Enter the endpoint, key and region in Tala's Settings and press **Save**.
 
 ## Data and costs
 

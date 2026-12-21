@@ -113,7 +113,7 @@ public sealed class SqliteStatsRepository : IStatsRepository
         var from = (fromUtc ?? DateTimeOffset.MinValue).UtcDateTime.ToString("O", CultureInfo.InvariantCulture);
 
         int sessions = 0, words = 0, errors = 0;
-        long audioMs = 0, waitMs = 0, transcribedMs = 0, inputTokens = 0, outputTokens = 0;
+        long audioMs = 0, waitMs = 0, transcribedMs = 0, maiMs = 0, inputTokens = 0, outputTokens = 0;
 
         await using (var cmd = conn.CreateCommand())
         {
@@ -133,11 +133,14 @@ public sealed class SqliteStatsRepository : IStatsRepository
                     COALESCE(SUM(CASE
                         WHEN correction_output_tokens IS NOT NULL THEN correction_output_tokens
                         WHEN correction_latency_ms IS NOT NULL THEN words_final * $outPerWord
-                        ELSE 0 END), 0)
+                        ELSE 0 END), 0),
+                    COALESCE(SUM(CASE WHEN stt_provider LIKE $maiProvider THEN audio_ms ELSE 0 END), 0)
                 FROM sessions
                 WHERE started_utc >= $from;
                 """;
             cmd.Parameters.AddWithValue("$from", from);
+            // The provider name ends with the model id (see AzureSpeechToText.Name).
+            cmd.Parameters.AddWithValue("$maiProvider", "%/" + Providers.AzureSpeechToText.ModelId(Settings.SpeechModel.MaiTranscribeStreaming));
             // Older records without tokens: estimate from the word count.
             cmd.Parameters.AddWithValue("$promptTokens", CostEstimate.PromptTokens);
             cmd.Parameters.AddWithValue("$inPerWord", CostEstimate.InputTokensPerWord);
@@ -153,6 +156,7 @@ public sealed class SqliteStatsRepository : IStatsRepository
                 transcribedMs = r.GetInt64(5);
                 inputTokens = (long)Math.Round(r.GetDouble(6));
                 outputTokens = (long)Math.Round(r.GetDouble(7));
+                maiMs = r.GetInt64(8);
             }
         }
 
@@ -181,6 +185,7 @@ public sealed class SqliteStatsRepository : IStatsRepository
             LatencyP95Ms = Percentile(latencies, 0.95),
             Errors = errors,
             TranscribedAudio = TimeSpan.FromMilliseconds(transcribedMs),
+            MaiTranscribedAudio = TimeSpan.FromMilliseconds(maiMs),
             CorrectionInputTokens = inputTokens,
             CorrectionOutputTokens = outputTokens,
         };

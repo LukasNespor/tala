@@ -2,7 +2,7 @@
 
 Push-to-talk dictation for Windows: hold keys → record → transcribe with Azure Speech → optional LLM correction → paste into the active window. A .NET rewrite of an earlier Python version (history before commit `9662928`, reference only).
 
-Usage, settings, Azure setup and architecture are in `docs/` (`usage.md`, `configuration.md`, `azure.md`, `development.md`); `README.md` is the short entry point. This file records the decisions that are easy to break and the verified state.
+Usage, settings, Azure setup and architecture are in `docs/` (`usage.md`, `configuration.md`, `azure.md`, `development.md`); `README.md` is the short entry point. This file records the decisions that are easy to break.
 
 ## Decisions (do not change without a reason)
 
@@ -13,12 +13,13 @@ Usage, settings, Azure setup and architecture are in `docs/` (`usage.md`, `confi
 **Azure**
 - **One Azure AI Foundry (AIServices) resource and one key** for Speech (`SpeechConfig.FromSubscription` with key + region) and OpenAI.
 - **Transcription is Azure Speech streaming only.** Batch transcription through Azure OpenAI was removed: 0.6 to 1.1 s after release instead of 0.3 s, and no lexical form.
+- **The recognition model is selectable** (`AzureSpeech.Model`: `Standard` default, `MaiTranscribeStreaming`), both streaming through the Speech SDK with the same key. Only Azure services, no third-party speech providers.
 - **Azure OpenAI is called with `HttpClient`, not the SDK**, through the v1 chat API (`/openai/v1/chat/completions`). GPT-6 Luna rejects `reasoning_effort: "minimal"`, so `none` is used.
 
 **Correction**
 - **Correction is an add-on.** If it fails, the Display transcript is pasted; below `Correction.MinWords` it is skipped. A correction that writes letters in a script the transcript does not use is discarded the same way (`CorrectionGuard`): Luna once put Devanagari into a Czech word.
 - **Correction gets the lexical form** (`NBest[0].Lexical`), not Display. Display turns numerals into digits and loses Czech inflection ("za druhé" → "za 2"), which no prompt can undo. Display is not sent as a hint either: Speech splits sentences at pauses, Luna places punctuation better from the meaning.
-- **The correction prompt (`DefaultPrompts`) is Czech** and keeps every spoken word, including colloquial ones; it removes only non-word sounds and stutters. An English prompt normalized colloquial Czech and invented words; a "remove filler words" prompt rephrased sentences.
+- **The correction prompts (`DefaultPrompts`) are Czech, one per recognition model** (`Correction`, `CorrectionFormatted`), chosen by the configured model: Standard returns the lexical form, MAI-Transcribe formatted text, with which the lexical prompt made colloquial words standard and dropped words. Each prompt keeps every spoken word, including colloquial ones; it removes only non-word sounds and stutters. An English prompt normalized colloquial Czech and invented words; a "remove filler words" prompt rephrased sentences.
 
 **Input and output**
 - **The overlay never gets focus** (`WS_EX_NOACTIVATE`), otherwise the text is pasted into the wrong window. It is draggable (no `WS_EX_TRANSPARENT`); dragging uses `SetWindowPos`, not `DragMove`, whose system move loop could activate it. The position is in physical pixels (`Overlay.X/Y`).
@@ -28,26 +29,19 @@ Usage, settings, Azure setup and architecture are in `docs/` (`usage.md`, `confi
 
 **Settings and data**
 - **`settings.json` holds only values that differ from the defaults** and is changed only through patches (`SettingsStore.Patch`), so new defaults in code take effect. Defaults contain nothing user specific.
-- **The app edits only endpoint, key, region, domain terms and hotkey** (`EditableSettings`), then restarts (`--restart`, the new instance waits for the mutex). Everything else is `settings.json` only, read at startup. Incomplete settings open the Settings page instead of stopping the app.
+- **The app edits only endpoint, key, region, recognition language and model, domain terms, correction prompts and hotkey** (`EditableSettings`). Saving applies them without a restart: `App.ApplySettings` reloads `settings.json` and rebuilds the pipeline and the hook, refused while a dictation is in progress. Everything else is `settings.json` only, read at startup and on Save. Incomplete settings open the Settings page instead of stopping the app.
 - **Keys are encrypted with DPAPI** (CurrentUser); the stored value carries the protector's scheme as a prefix (`dpapi:`), a foreign scheme is rejected. Entra ID was rejected: `az login` and role assignments on every machine.
 - **Dictated text is not stored by default** (`Stats.StoreText = false`).
-- **Costs are estimates** from the `Pricing` list: audio of every dictation sent to Speech, correction tokens from the response `usage` (older records estimated in `CostEstimate`).
+- **Costs are estimates** from the `Pricing` list: audio of every dictation sent to Speech, priced per model by the model id at the end of `stt_provider`, correction tokens from the response `usage` (older records estimated in `CostEstimate`).
 
 **UI**
 - **Every color in the main window is a token** from `Theme/Tokens.Light.xaml` / `Tokens.Dark.xaml` (identical keys) through `DynamicResource`; `ThemeManager` follows `AppsUseLightTheme` and switches live. The overlay keeps fixed dark colors because it floats over any app.
 - **Pack URIs into `Tala.App` include the assembly name** (`/Tala;component/...`), so another entry assembly can host the windows.
 - **The overlay window has a fixed size** (widest state plus the shadow margin), so it never moves; the pill inside sizes to its content and stays centered.
 
-## Status
-
-- `dotnet build Tala.slnx`: 0 warnings, 0 errors; `dotnet test`: 54/54 (2026-12-18).
-- Verified manually on Windows (2026-12-18): the full path Speech `cs-CZ` → `gpt-6-luna` → paste in Teams, Outlook, VS Code and a terminal; transcription ~0.3 s after release, correction 1.2 to 1.5 s, which is most of the latency. Install and update with `scripts/Install-Tala.ps1`.
-- UI redesign: rendered on a Windows CI runner in both themes and checked visually. Not verified on a real desktop: live theme switch, hover and focus states, DPI scaling, overlay drag with the shadow margin, overlay over fullscreen apps.
-- `scripts/New-TalaFoundry.ps1` was run only against a fake `az` (PowerShell 7.5, 2026-12-18), not against Azure; Windows PowerShell 5.1 not tested.
-- Correction output is not deterministic; whether Luna accepts `temperature` or `seed` is not tested.
-
 ## Rejected
 
+- Post-stream refinement (`SpeechServiceResponse_PostProcessingOption = PostRefinement`): better recognition than Standard, but transcription took 1.4 to 1.9 s after release instead of 0.3 s, because Tala waits for the refined final result; no lexical form either (measured 2026-12-21).
 - Realtime API streaming transcription and provider A/B tests: transcription is 0.3 s of the 1.8 s after release, correction is the rest.
 
 ## Conventions

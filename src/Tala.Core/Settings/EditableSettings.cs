@@ -9,12 +9,20 @@ namespace Tala.Core.Settings;
 /// One Foundry (AIServices) key serves both Azure Speech and Azure OpenAI.
 /// </summary>
 /// <param name="ApiKey">null = keep the stored key.</param>
+/// <param name="SpeechLanguage">Azure Speech recognition locale, e.g. cs-CZ.</param>
+/// <param name="SpeechModel">Recognition model.</param>
 /// <param name="Terms">Domain terms: the Azure Speech phrase list, also sent to correction.</param>
+/// <param name="StandardPrompt">Correction prompt for the Standard model; empty or equal to the default = the default.</param>
+/// <param name="MaiPrompt">Correction prompt for MAI-Transcribe; empty or equal to the default = the default.</param>
 public sealed record EditableSettings(
     string Endpoint,
     string? ApiKey,
     string SpeechRegion,
+    string SpeechLanguage,
+    SpeechModel SpeechModel,
     IReadOnlyList<string> Terms,
+    string StandardPrompt,
+    string MaiPrompt,
     IReadOnlyList<string> HotkeyKeys,
     bool SuppressHotkey)
 {
@@ -22,7 +30,11 @@ public sealed record EditableSettings(
         s.AzureOpenAi.Endpoint,
         null,
         s.AzureSpeech.Region,
+        s.AzureSpeech.Language,
+        s.AzureSpeech.Model,
         s.AzureSpeech.PhraseList,
+        s.Correction.SystemPrompt,
+        s.Correction.MaiTranscribeSystemPrompt,
         s.Hotkey.Keys,
         s.Hotkey.Suppress);
 
@@ -46,6 +58,8 @@ public sealed record EditableSettings(
             problems.Add("The endpoint must be an https://… address, e.g. https://my-foundry.openai.azure.com.");
         if (!IsValidRegion(SpeechRegion))
             problems.Add("The region must be an Azure region name, e.g. swedencentral.");
+        if (!IsValidLanguage(SpeechLanguage))
+            problems.Add("The language must be a locale, e.g. cs-CZ or en-US.");
         try
         {
             HotkeyChord.Parse(HotkeyKeys);
@@ -64,12 +78,24 @@ public sealed record EditableSettings(
             var openAi = SettingsStore.Section(root, nameof(TalaSettings.AzureOpenAi));
             var speech = SettingsStore.Section(root, nameof(TalaSettings.AzureSpeech));
             var hotkey = SettingsStore.Section(root, nameof(TalaSettings.Hotkey));
+            var correction = SettingsStore.Section(root, nameof(TalaSettings.Correction));
 
             openAi[nameof(AzureOpenAiSettings.Endpoint)] = Endpoint.Trim().TrimEnd('/');
             speech[nameof(AzureSpeechSettings.Region)] = SpeechRegion.Trim();
+            speech[nameof(AzureSpeechSettings.Language)] = SpeechLanguage.Trim();
+            // Only a non-default model is stored, like the prompt.
+            if (SpeechModel == SpeechModel.Standard)
+                speech.Remove(nameof(AzureSpeechSettings.Model));
+            else
+                speech[nameof(AzureSpeechSettings.Model)] = SpeechModel.ToString();
             speech[nameof(AzureSpeechSettings.PhraseList)] = new JsonArray(Terms.Select(t => (JsonNode?)t).ToArray());
             hotkey[nameof(HotkeySettings.Keys)] = new JsonArray(HotkeyKeys.Select(k => (JsonNode?)k).ToArray());
             hotkey[nameof(HotkeySettings.Suppress)] = SuppressHotkey;
+
+            SavePrompt(correction, nameof(CorrectionSettings.SystemPrompt), StandardPrompt, SpeechModel.Standard);
+            SavePrompt(correction, nameof(CorrectionSettings.MaiTranscribeSystemPrompt), MaiPrompt, SpeechModel.MaiTranscribeStreaming);
+            if (correction.Count == 0)
+                root.Remove(nameof(TalaSettings.Correction));
 
             if (!string.IsNullOrWhiteSpace(ApiKey))
             {
@@ -78,6 +104,24 @@ public sealed record EditableSettings(
                 speech[nameof(AzureSpeechSettings.Key)] = encrypted;
             }
         }, path);
+
+    /// <summary>The default prompt is not stored, so a newer default in code takes effect.</summary>
+    private static void SavePrompt(JsonObject correction, string key, string text, SpeechModel model)
+    {
+        var prompt = NormalizePrompt(text);
+        if (prompt.Length == 0 || IsDefaultPrompt(prompt, model))
+            correction.Remove(key);
+        else
+            correction[key] = prompt;
+    }
+
+    /// <summary>LF line endings (a TextBox gives CRLF) and no surrounding whitespace.</summary>
+    public static string NormalizePrompt(string text) =>
+        text.Replace("\r\n", "\n").Replace('\r', '\n').Trim();
+
+    /// <summary>Compares after normalization: the default is a raw string literal whose line endings follow the checkout.</summary>
+    public static bool IsDefaultPrompt(string text, SpeechModel model) =>
+        NormalizePrompt(text) == NormalizePrompt(DefaultPrompts.DefaultFor(model));
 
     /// <summary>What is missing for dictation to work (empty list = settings are complete).</summary>
     public static IReadOnlyList<string> MissingForDictation(TalaSettings s)
@@ -97,6 +141,10 @@ public sealed record EditableSettings(
     /// <summary>The region becomes part of a URL, so only lowercase letters and digits are allowed.</summary>
     public static bool IsValidRegion(string value) =>
         value.Trim() is { Length: > 0 } r && r.All(c => c is >= 'a' and <= 'z' or >= '0' and <= '9');
+
+    /// <summary>A locale such as cs-CZ, en-US or sr-Latn-RS: a language code and at least one subtag.</summary>
+    public static bool IsValidLanguage(string value) =>
+        System.Text.RegularExpressions.Regex.IsMatch(value.Trim(), "^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})+$");
 
     public static bool IsValidEndpoint(string value) =>
         Uri.TryCreate(value.Trim(), UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps;
