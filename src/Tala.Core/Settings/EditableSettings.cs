@@ -56,7 +56,7 @@ public sealed record EditableSettings(
     {
         var problems = new List<string>();
         if ((correctionEnabled || !string.IsNullOrWhiteSpace(Endpoint)) && !IsValidEndpoint(Endpoint))
-            problems.Add("The endpoint must be an https://… address, e.g. https://my-foundry.openai.azure.com.");
+            problems.Add("The Azure OpenAI endpoint must be an https://… address, e.g. https://my-foundry.openai.azure.com.");
         if (!IsValidRegion(SpeechRegion))
             problems.Add("The region must be an Azure region name, e.g. swedencentral.");
         if (!IsValidLanguage(SpeechLanguage))
