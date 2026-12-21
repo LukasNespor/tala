@@ -58,7 +58,7 @@ if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
 # Publish into a temporary folder so a failed build does not damage the installed version.
 $staging = Join-Path ([IO.Path]::GetTempPath()) "tala-publish-$([Guid]::NewGuid().ToString("N"))"
 try {
-    Write-Host "Sestavuji (Release)..."
+    Write-Host "Building (Release)..."
     dotnet publish $project -c Release -o $staging --nologo -v quiet
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish exited with code $LASTEXITCODE." }
     if (-not (Test-Path (Join-Path $staging "Tala.exe"))) { throw "Tala.exe is missing in the build output." }

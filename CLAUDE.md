@@ -16,7 +16,7 @@ Usage, settings, Azure setup and architecture are in `docs/` (`usage.md`, `confi
 - **Azure OpenAI is called with `HttpClient`, not the SDK**, through the v1 chat API (`/openai/v1/chat/completions`). GPT-6 Luna rejects `reasoning_effort: "minimal"`, so `none` is used.
 
 **Correction**
-- **Correction is an add-on.** If it fails, the Display transcript is pasted; below `Correction.MinWords` it is skipped.
+- **Correction is an add-on.** If it fails, the Display transcript is pasted; below `Correction.MinWords` it is skipped. A correction that writes letters in a script the transcript does not use is discarded the same way (`CorrectionGuard`): Luna once put Devanagari into a Czech word.
 - **Correction gets the lexical form** (`NBest[0].Lexical`), not Display. Display turns numerals into digits and loses Czech inflection ("za druhé" → "za 2"), which no prompt can undo. Display is not sent as a hint either: Speech splits sentences at pauses, Luna places punctuation better from the meaning.
 - **The correction prompt (`DefaultPrompts`) is Czech** and keeps every spoken word, including colloquial ones; it removes only non-word sounds and stutters. An English prompt normalized colloquial Czech and invented words; a "remove filler words" prompt rephrased sentences.
 

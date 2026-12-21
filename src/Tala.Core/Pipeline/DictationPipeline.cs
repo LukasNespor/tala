@@ -160,7 +160,10 @@ public sealed class DictationPipeline : IDisposable
                         inputTokens = correction.InputTokens;
                         outputTokens = correction.OutputTokens;
                         var corrected = correction.Text.Trim();
-                        if (corrected.Length > 0)
+                        var foreign = CorrectionGuard.ForeignScripts(corrected, input, raw);
+                        if (foreign.Count > 0)
+                            error = $"Correction discarded: it wrote letters in a script the transcript does not use ({string.Join(", ", foreign)}).";
+                        else if (corrected.Length > 0)
                             final = corrected;
                     }
                     catch (Exception ex) when (!timeout.IsCancellationRequested)

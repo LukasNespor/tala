@@ -97,6 +97,25 @@ public class DictationPipelineTests
         Assert.Contains("503", s.Error);
     }
 
+    [Fact]
+    public async Task Correction_in_a_foreign_script_is_discarded()
+    {
+        var pipeline = Create(new FakeStt("chytlo to i když drmolim"), new FakeCorrector(_ => "Chytlo to, i když drmोलím."));
+        var done = new List<string?>();
+        pipeline.StateChanged += (_, e) => { if (e.State == DictationState.Done) done.Add(e.Detail); };
+
+        pipeline.BeginRecording();
+        _audio.Emit([1]);
+        _time.Advance(TimeSpan.FromSeconds(1));
+        await pipeline.EndRecordingAsync();
+
+        Assert.Equal(new[] { "chytlo to i když drmolim " }, _injector.Injected);
+        Assert.Equal(new string?[] { "Pasted without correction" }, done);
+        var s = Assert.Single(_stats.Saved);
+        Assert.Equal(SessionStatus.Ok, s.Status);
+        Assert.Contains("Devanagari", s.Error);
+    }
+
     [Theory]
     [InlineData(InjectionResult.Pasted, null)]
     [InlineData(InjectionResult.CopiedToClipboard, "Copied to the clipboard")]
