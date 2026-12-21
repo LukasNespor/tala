@@ -11,6 +11,12 @@ The main window opens with a double click on the tray icon (or "Open Tala" in it
 
 Minimizing hides the window to the tray; closing it keeps the app running. The window remembers its position and size (`Window` in `settings.json`).
 
+## Tray menu
+
+"AI correction" turns the correction on or off; the change is saved and applies to the next dictation. Without it the transcript from Azure Speech is pasted as it is, so the text appears sooner but keeps recognition errors. Settings keeps the correction prompt and endpoint editable either way. The toggle is refused while a dictation is in progress. Past correction costs and latencies stay in the statistics.
+
+The menu also opens the main window, resets the overlay position and exits the app.
+
 ## Overlay
 
 A dark pill, the same in the light and dark theme, by default at the bottom center of the primary monitor. It never takes focus, so the text is pasted where you were typing. The pill is as wide as its content and stays centered in a window of fixed size.

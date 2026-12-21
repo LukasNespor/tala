@@ -106,6 +106,7 @@ public sealed class AzureOpenAiSettings
 
 public sealed class CorrectionSettings
 {
+    /// <summary>false = the Display transcript is pasted as it is and Azure OpenAI is not used. Toggled in the tray menu.</summary>
     public bool Enabled { get; set; } = true;
 
     /// <summary>Azure OpenAI deployment name (endpoint and key come from AzureOpenAi).</summary>
@@ -341,6 +342,21 @@ public static class SettingsStore
         Patch(root =>
         {
             Section(root, nameof(TalaSettings.Stats))[nameof(StatsSettings.StoreText)] = storeText;
+        }, path);
+
+    /// <summary>
+    /// Turns correction on or off. On is the default, so it is not stored. Other values in the Correction section stay.
+    /// </summary>
+    public static void SaveCorrectionEnabled(bool enabled, string? path = null) =>
+        Patch(root =>
+        {
+            var correction = Section(root, nameof(TalaSettings.Correction));
+            if (enabled)
+                correction.Remove(nameof(CorrectionSettings.Enabled));
+            else
+                correction[nameof(CorrectionSettings.Enabled)] = false;
+            if (correction.Count == 0)
+                root.Remove(nameof(TalaSettings.Correction));
         }, path);
 
     /// <summary>

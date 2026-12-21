@@ -151,6 +151,28 @@ public class DictationPipelineTests
     }
 
     [Fact]
+    public async Task Without_corrector_the_display_form_is_pasted_and_no_correction_is_recorded()
+    {
+        var pipeline = Create(new FakeStt("Za 2. spustit testy.", lexical: "za druhé spustit testy"));
+        var states = new List<DictationState>();
+        pipeline.StateChanged += (_, e) => states.Add(e.State);
+        DictationSession? session = null;
+        pipeline.SessionCompleted += (_, s) => session = s;
+
+        pipeline.BeginRecording();
+        _audio.Emit([1]);
+        _time.Advance(TimeSpan.FromSeconds(1));
+        await pipeline.EndRecordingAsync();
+
+        Assert.Equal(new[] { "Za 2. spustit testy. " }, _injector.Injected);
+        Assert.DoesNotContain(DictationState.Correcting, states);
+        Assert.NotNull(session);
+        Assert.Null(session.CorrectorModel);
+        Assert.Null(session.CorrectionLatencyMs);
+        Assert.Null(session.Error);
+    }
+
+    [Fact]
     public async Task Press_while_processing_is_ignored()
     {
         var pipeline = Create(new FakeStt("jedna dva tři"));

@@ -51,10 +51,11 @@ public sealed record EditableSettings(
     public static string FormatHotkey(IEnumerable<string> keys) => string.Join(" + ", keys);
 
     /// <summary>Problems with the entered values (empty list = can be saved).</summary>
-    public IReadOnlyList<string> Validate()
+    /// <param name="correctionEnabled">false = the endpoint is not used, so it may be empty.</param>
+    public IReadOnlyList<string> Validate(bool correctionEnabled = true)
     {
         var problems = new List<string>();
-        if (!IsValidEndpoint(Endpoint))
+        if ((correctionEnabled || !string.IsNullOrWhiteSpace(Endpoint)) && !IsValidEndpoint(Endpoint))
             problems.Add("The endpoint must be an https://… address, e.g. https://my-foundry.openai.azure.com.");
         if (!IsValidRegion(SpeechRegion))
             problems.Add("The region must be an Azure region name, e.g. swedencentral.");
@@ -80,7 +81,12 @@ public sealed record EditableSettings(
             var hotkey = SettingsStore.Section(root, nameof(TalaSettings.Hotkey));
             var correction = SettingsStore.Section(root, nameof(TalaSettings.Correction));
 
-            openAi[nameof(AzureOpenAiSettings.Endpoint)] = Endpoint.Trim().TrimEnd('/');
+            // Without correction the endpoint may be empty; an empty value is not stored.
+            var endpoint = Endpoint.Trim().TrimEnd('/');
+            if (endpoint.Length == 0)
+                openAi.Remove(nameof(AzureOpenAiSettings.Endpoint));
+            else
+                openAi[nameof(AzureOpenAiSettings.Endpoint)] = endpoint;
             speech[nameof(AzureSpeechSettings.Region)] = SpeechRegion.Trim();
             speech[nameof(AzureSpeechSettings.Language)] = SpeechLanguage.Trim();
             // Only a non-default model is stored, like the prompt.

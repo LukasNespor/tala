@@ -197,7 +197,7 @@ public partial class MainWindow : Window
     {
         var form = ReadSettingsForm();
         var key = form.ApiKey ?? StoredKey();
-        var problems = form.Validate().Where(p => !p.StartsWith("Hotkey", StringComparison.Ordinal)).ToList();
+        var problems = form.Validate(_settings.Correction.Enabled).Where(p => !p.StartsWith("Hotkey", StringComparison.Ordinal)).ToList();
         if (string.IsNullOrEmpty(key))
             problems.Add("The API key is missing.");
         if (problems.Count > 0)
@@ -234,7 +234,7 @@ public partial class MainWindow : Window
     private void OnSaveSettings(object sender, RoutedEventArgs e)
     {
         var form = ReadSettingsForm();
-        var problems = form.Validate();
+        var problems = form.Validate(_settings.Correction.Enabled);
         if (problems.Count > 0)
         {
             SaveResult.Text = string.Join(" ", problems);
@@ -278,6 +278,9 @@ public partial class MainWindow : Window
         // Parts of the window filled from the settings only in the constructor.
         HotkeyKeys.ItemsSource = settings.Hotkey.Keys;
         StoreText.IsChecked = settings.Stats.StoreText;
+        // Diagnostics says whether correction is off.
+        if (IsLoaded)
+            _ = RefreshAsync();
     }
 
     /// <summary>Shows the window hidden in the tray or brings it to the front.</summary>
