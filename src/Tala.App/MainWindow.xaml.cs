@@ -48,17 +48,23 @@ public partial class MainWindow : Window
     private readonly Action _resetOverlay;
     private readonly Func<SettingsApplyResult> _applySettings;
 
+    private readonly Func<bool, SettingsApplyResult> _setCorrectionEnabled;
+
     /// <param name="applySettings">Applies the saved settings without a restart.</param>
-    public MainWindow(IStatsRepository repo, TalaSettings settings, Action resetOverlay, Func<SettingsApplyResult> applySettings)
+    /// <param name="setCorrectionEnabled">Saves and applies the correction switch.</param>
+    public MainWindow(IStatsRepository repo, TalaSettings settings, Action resetOverlay, Func<SettingsApplyResult> applySettings,
+        Func<bool, SettingsApplyResult> setCorrectionEnabled)
     {
         _repo = repo;
         _settings = settings;
         _resetOverlay = resetOverlay;
         _applySettings = applySettings;
+        _setCorrectionEnabled = setCorrectionEnabled;
         InitializeComponent();
 
         ApplySavedBounds(settings.Window);
         StoreText.IsChecked = settings.Stats.StoreText;
+        CorrectionSwitch.IsChecked = settings.Correction.Enabled;
         HotkeyKeys.ItemsSource = settings.Hotkey.Keys;
         LoadSettingsForm();
 
@@ -197,7 +203,7 @@ public partial class MainWindow : Window
     {
         var form = ReadSettingsForm();
         var key = form.ApiKey ?? StoredKey();
-        var problems = form.Validate().Where(p => !p.StartsWith("Hotkey", StringComparison.Ordinal)).ToList();
+        var problems = form.Validate(_settings.Correction.Enabled).Where(p => !p.StartsWith("Hotkey", StringComparison.Ordinal)).ToList();
         if (string.IsNullOrEmpty(key))
             problems.Add("The API key is missing.");
         if (problems.Count > 0)
@@ -234,7 +240,7 @@ public partial class MainWindow : Window
     private void OnSaveSettings(object sender, RoutedEventArgs e)
     {
         var form = ReadSettingsForm();
-        var problems = form.Validate();
+        var problems = form.Validate(_settings.Correction.Enabled);
         if (problems.Count > 0)
         {
             SaveResult.Text = string.Join(" ", problems);
@@ -278,6 +284,10 @@ public partial class MainWindow : Window
         // Parts of the window filled from the settings only in the constructor.
         HotkeyKeys.ItemsSource = settings.Hotkey.Keys;
         StoreText.IsChecked = settings.Stats.StoreText;
+        CorrectionSwitch.IsChecked = settings.Correction.Enabled;
+        // Diagnostics says whether correction is off.
+        if (IsLoaded)
+            _ = RefreshAsync();
     }
 
     /// <summary>Shows the window hidden in the tray or brings it to the front.</summary>
@@ -456,6 +466,19 @@ public partial class MainWindow : Window
                 "Tala", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         await RefreshAsync();
+    }
+
+    private void OnCorrectionChanged(object sender, RoutedEventArgs e)
+    {
+        var result = _setCorrectionEnabled(CorrectionSwitch.IsChecked == true);
+        if (!result.Applied)
+        {
+            CorrectionSwitch.IsChecked = _settings.Correction.Enabled;
+            MessageBox.Show(this, string.Join(" ", result.Problems), "Tala", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        ShowProblems(result.Problems);
     }
 
     private void OnResetOverlay(object sender, RoutedEventArgs e) => _resetOverlay();

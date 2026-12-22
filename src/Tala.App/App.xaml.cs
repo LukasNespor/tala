@@ -141,6 +141,43 @@ public partial class App : Application
         return new(true, problems);
     }
 
+    /// <summary>
+    /// Saves the value and rebuilds the pipeline. Refused while a dictation is in progress, before the file is
+    /// written, so the file and the running app do not differ. Used by the tray menu and the Settings page.
+    /// </summary>
+    private SettingsApplyResult SetCorrectionEnabled(bool enabled)
+    {
+        if (_pipeline is { State: not DictationState.Idle })
+            return new(false, ["A dictation is in progress. Try again when it finishes."]);
+
+        try
+        {
+            SettingsStore.SaveCorrectionEnabled(enabled);
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            return new(false, [$"Could not save: {ex.Message}"]);
+        }
+
+        return ApplySettings();
+    }
+
+    private void OnTrayCorrectionClick(bool enabled)
+    {
+        var result = SetCorrectionEnabled(enabled);
+        if (!result.Applied)
+        {
+            // Not shown on the overlay: it would replace the state of a running dictation.
+            _tray?.ShowNotification("Tala", string.Join(" ", result.Problems));
+            return;
+        }
+
+        // Turning correction on may need an endpoint that was never entered.
+        if (result.Problems.Count > 0)
+            ShowMainWindow();
+        _mainWindow?.ShowProblems(result.Problems);
+    }
+
     private void TearDownPipeline()
     {
         _hook?.Dispose();
@@ -202,6 +239,11 @@ public partial class App : Application
         var open = CreateMenuItem("Open Tala", ShowMainWindow);
         open.FontWeight = FontWeights.SemiBold;
         menu.Items.Add(open);
+        var correction = new MenuItem { Header = "AI correction", IsCheckable = true, IsChecked = _settings.Correction.Enabled };
+        correction.Click += (_, _) => OnTrayCorrectionClick(correction.IsChecked);
+        // The click already flipped the check mark; on opening it shows what is really in use.
+        menu.Opened += (_, _) => correction.IsChecked = _settings.Correction.Enabled;
+        menu.Items.Add(correction);
         menu.Items.Add(CreateMenuItem("Reset overlay position", () => _overlay?.ResetPosition()));
         menu.Items.Add(new Separator());
         menu.Items.Add(CreateMenuItem("Exit", Shutdown));
@@ -245,7 +287,7 @@ public partial class App : Application
 
         if (_mainWindow is null)
         {
-            _mainWindow = new MainWindow(_stats, _settings, () => _overlay?.ResetPosition(), ApplySettings);
+            _mainWindow = new MainWindow(_stats, _settings, () => _overlay?.ResetPosition(), ApplySettings, SetCorrectionEnabled);
             _mainWindow.Closed += (_, _) => _mainWindow = null;
             _mainWindow.Show();
         }

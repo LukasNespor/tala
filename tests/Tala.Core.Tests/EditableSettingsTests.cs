@@ -94,6 +94,38 @@ public sealed class EditableSettingsTests : IDisposable
         Assert.Contains("The Azure OpenAI endpoint is missing.", missing);
     }
 
+    [Fact]
+    public void Correction_toggle_stores_only_off_and_keeps_rest_of_section()
+    {
+        SettingsStore.SaveCorrectionEnabled(false, _path);
+        Assert.False(SettingsStore.Load(_path).Correction.Enabled);
+        SettingsStore.SaveCorrectionEnabled(true, _path);
+        Assert.DoesNotContain("Correction", File.ReadAllText(_path));
+
+        File.WriteAllText(_path, """{ "Correction": { "MinWords": 7, "Enabled": false } }""");
+        SettingsStore.SaveCorrectionEnabled(true, _path);
+        var loaded = SettingsStore.Load(_path);
+        Assert.True(loaded.Correction.Enabled);
+        Assert.Equal(7, loaded.Correction.MinWords);
+    }
+
+    [Fact]
+    public void Without_correction_the_endpoint_is_not_needed()
+    {
+        var edited = new EditableSettings("", "secret", "swedencentral", "cs-CZ", SpeechModel.Standard, [], "", "", ["Ctrl", "Alt"], false);
+        Assert.NotEmpty(edited.Validate());
+        Assert.Empty(edited.Validate(correctionEnabled: false));
+        Assert.NotEmpty((edited with { Endpoint = "http://x" }).Validate(correctionEnabled: false));
+
+        SettingsStore.SaveCorrectionEnabled(false, _path);
+        edited.Save(new PrefixProtector(), _path);
+
+        Assert.DoesNotContain("Endpoint", File.ReadAllText(_path));
+        var loaded = SettingsStore.Load(_path);
+        Assert.False(loaded.Correction.Enabled);
+        Assert.Empty(EditableSettings.MissingForDictation(loaded));
+    }
+
     [Theory]
     [InlineData("Logic Apps\nDataverse\n\n dataverse ", new[] { "Logic Apps", "Dataverse" })]
     [InlineData("Azure, Entra ID; Power Platform", new[] { "Azure", "Entra ID", "Power Platform" })]

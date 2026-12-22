@@ -496,6 +496,20 @@
                                 </ComboBox>
                             </Grid>
                             <Border Height="1" Background="{DynamicResource Tala.DividerBrush}"/>
+                            <Grid Style="{StaticResource SettingRow}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Margin="0,0,16,0">
+                                    <TextBlock Text="AI correction" Style="{StaticResource Tala.RowTitle}"/>
+                                    <TextBlock Text="Adds punctuation and fixes the transcript. Off is faster but keeps recognition errors. Applies immediately, also available in the tray menu."
+                                               Style="{StaticResource Tala.Caption}" Margin="0,2,0,0"/>
+                                </StackPanel>
+                                <CheckBox x:Name="CorrectionSwitch" Grid.Column="1" Style="{StaticResource Tala.Switch}" Click="OnCorrectionChanged"
+                                          AutomationProperties.Name="AI correction"/>
+                            </Grid>
+                            <Border Height="1" Background="{DynamicResource Tala.DividerBrush}"/>
                             <Expander x:Name="PromptExpander" Style="{StaticResource Tala.SettingDisclosure}" IsExpanded="False"
                                       AutomationProperties.Name="Correction prompt">
                                 <Expander.Header>
@@ -533,9 +547,9 @@
                     <Border Style="{StaticResource Tala.Card}" Margin="0,0,0,28">
                         <StackPanel>
                             <StackPanel Margin="20,20,20,20">
-                                <TextBlock Text="Endpoint" Style="{StaticResource Tala.FieldLabel}"/>
-                                <TextBox x:Name="EndpointBox" Style="{StaticResource Tala.TextBox}" AutomationProperties.Name="Endpoint"/>
-                                <TextBlock Text="Azure AI Foundry resource, e.g. https://my-foundry.openai.azure.com. One key serves Speech and OpenAI."
+                                <TextBlock Text="Azure OpenAI endpoint (correction)" Style="{StaticResource Tala.FieldLabel}"/>
+                                <TextBox x:Name="EndpointBox" Style="{StaticResource Tala.TextBox}" AutomationProperties.Name="Azure OpenAI endpoint (correction)"/>
+                                <TextBlock Text="Azure AI Foundry resource, e.g. https://my-foundry.openai.azure.com. Used only by AI correction; Speech uses the region. One key serves both."
                                            Style="{StaticResource Tala.Caption}" Margin="0,6,0,18"/>
                                 <Grid>
                                     <Grid.ColumnDefinitions>

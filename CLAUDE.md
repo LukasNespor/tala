@@ -18,6 +18,7 @@ Usage, settings, Azure setup and architecture are in `docs/` (`usage.md`, `confi
 
 **Correction**
 - **Correction is an add-on.** If it fails, the Display transcript is pasted; below `Correction.MinWords` it is skipped. A correction that writes letters in a script the transcript does not use is discarded the same way (`CorrectionGuard`): Luna once put Devanagari into a Czech word.
+- **Correction can be turned off** (`Correction.Enabled`, "AI correction" in the tray menu and in Settings, both apply immediately). The pipeline then has no corrector and pastes Display. Settings does not hide the correction fields: the toggle is flipped for single dictations.
 - **Correction gets the lexical form** (`NBest[0].Lexical`), not Display. Display turns numerals into digits and loses Czech inflection ("za druhé" → "za 2"), which no prompt can undo. Display is not sent as a hint either: Speech splits sentences at pauses, Luna places punctuation better from the meaning.
 - **The correction prompts (`DefaultPrompts`) are Czech, one per recognition model** (`Correction`, `CorrectionFormatted`), chosen by the configured model: Standard returns the lexical form, MAI-Transcribe formatted text, with which the lexical prompt made colloquial words standard and dropped words. Each prompt keeps every spoken word, including colloquial ones; it removes only non-word sounds and stutters. An English prompt normalized colloquial Czech and invented words; a "remove filler words" prompt rephrased sentences.
 

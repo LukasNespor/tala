@@ -25,4 +25,6 @@ Settings live in `%AppData%\Tala\settings.json`. The app creates the file on the
 - `Pricing`: price list for the cost estimates in the overview. Transcription is priced per model: `TranscriptionPerAudioHour` for Standard, `MaiTranscribePerAudioHour` for MAI-Transcribe (the price list has no item for the streaming model yet, 0.54 is the price of MAI-Transcribe-2 as of 2026-12-21). The defaults match the public Azure price list as of 2026-12-18 (Azure Speech real-time Standard, GPT-6 Luna Global, short context). Adjust them for Data Zone deployments or another currency.
 - `ReasoningEffort`: GPT-6 Luna accepts `none`, `low`, `medium`, `high`, `xhigh` (`minimal` returns HTTP 400). `null` means the parameter is not sent.
 
+- `Correction.Enabled`: "AI correction" in the tray menu and on the Settings page. `false` pastes the transcript without correction; Azure OpenAI is not called and the endpoint is not needed. Only `false` is stored.
+
 Other values the app writes itself: `Overlay.X`, `Overlay.Y` (overlay position in physical pixels) and `Window` (main window position and size).

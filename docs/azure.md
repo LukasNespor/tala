@@ -1,16 +1,23 @@
 # Azure setup
 
-Tala needs one Azure AI Foundry resource. It serves both services with one key:
+Which resource Tala needs depends on AI correction:
+
+| Use | Minimum resource |
+|---|---|
+| Transcription only (AI correction off) | a Foundry resource or an Azure AI services multi-service resource (a single-service Speech resource works too) |
+| Transcription with AI correction | a Foundry resource (kind `AIServices`), which also holds the model deployment |
+
+Tala uses one key for both services, so with correction one Foundry resource serves everything:
 
 | What | Used for | Where Tala reads it |
 |---|---|---|
 | Foundry resource, kind `AIServices`, SKU `S0`, with a custom subdomain | Azure Speech (transcription) and Azure OpenAI (correction) | |
 | Key (key 1 or key 2) | both services | API key in Settings |
 | Region of the resource | Azure Speech; the audio is processed there | Speech region in Settings |
-| Endpoint `https://<name>.openai.azure.com` | Azure OpenAI | Endpoint in Settings |
+| Endpoint `https://<name>.openai.azure.com` | Azure OpenAI (correction) only | Azure OpenAI endpoint (correction) in Settings |
 | Chat model deployment, default name `gpt-6-luna` | correction of the transcript | `Correction.Deployment` in `settings.json` |
 
-No separate Speech resource is needed, and no Foundry project: the resource alone is enough. Without the deployment, set `Correction.Enabled` to `false`; Tala then pastes the raw transcript and needs only the key and region.
+No separate Speech resource is needed, and no Foundry project: the resource alone is enough. Without a model deployment, turn AI correction off (tray menu or Settings); Tala then pastes the raw transcript and needs only the key and region, not the endpoint.
 
 ## With the script
 
